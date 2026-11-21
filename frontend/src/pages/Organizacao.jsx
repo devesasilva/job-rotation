@@ -1198,7 +1198,7 @@ export default function Organizacao() {
               onClick={() => navigate("/main")}
               className="flex cursor-pointer items-center gap-[10px] border-0 bg-transparent p-0 font-['Space_Grotesk',Arial,sans-serif] text-[18px] font-bold tracking-[-0.04em] text-[#111111]"
             >
-              <span className="relative grid h-[30px] w-[30px] place-items-center overflow-hidden rounded-lg border-2 border-[#111111] before:absolute before:left-[5px] before:top-[5px] before:h-[7px] before:w-[7px] before:rounded-full before:bg-[#ff6b5f] after:absolute after:bottom-[5px] after:right-[5px] after:h-[7px] after:w-[7px] after:rounded-full after:bg-[#b7dc58]" />
+              <img src="/logo.png" alt="" className="h-[24px] w-[24px] object-contain" />
 
               <span>Job Rotation</span>
             </button>
@@ -1280,7 +1280,7 @@ export default function Organizacao() {
             onClick={() => navigate("/main")}
             className="flex cursor-pointer items-center gap-[10px] border-0 bg-transparent p-0 font-['Space_Grotesk',Arial,sans-serif] text-[18px] font-bold tracking-[-0.04em] text-[#111111]"
           >
-            <span className="relative grid h-[30px] w-[30px] place-items-center overflow-hidden rounded-lg border-2 border-[#111111] before:absolute before:left-[5px] before:top-[5px] before:h-[7px] before:w-[7px] before:rounded-full before:bg-[#ff6b5f] after:absolute after:bottom-[5px] after:right-[5px] after:h-[7px] after:w-[7px] after:rounded-full after:bg-[#b7dc58]" />
+            <img src="/logo.png" alt="" className="h-[24px] w-[24px] object-contain" />
 
             <span>Job Rotation</span>
           </button>

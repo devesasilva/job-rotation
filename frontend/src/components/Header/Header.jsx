@@ -57,9 +57,9 @@ const Header = () => {
 
       {/* Header */}
       <div className="header">
-        <div className="logo">
+        <div className="logo flex items-center gap-2">
+          <img src="/logo.png" alt="" className="h-[38px] w-[38px] object-contain" />
           JOB ROTATION
-          <div className="refresh-icon" />
         </div>
         <div 
           className={`menu-toggle ${isMenuOpen ? 'active' : ''}`}

@@ -438,7 +438,7 @@ export default function Main() {
             onClick={() => navigate("/main")}
             className="flex cursor-pointer items-center gap-[10px] border-0 bg-transparent p-0 font-['Space_Grotesk',Arial,sans-serif] text-[18px] font-bold tracking-[-0.04em] text-[#111111]"
           >
-            <span className="relative grid h-[30px] w-[30px] place-items-center overflow-hidden rounded-lg border-2 border-[#111111] before:absolute before:left-[5px] before:top-[5px] before:h-[7px] before:w-[7px] before:rounded-full before:bg-[#ff6b5f] after:absolute after:bottom-[5px] after:right-[5px] after:h-[7px] after:w-[7px] after:rounded-full after:bg-[#b7dc58]" />
+            <img src="/logo.png" alt="" className="h-[24px] w-[24px] object-contain" />
 
             <span>
               Job Rotation
@@ -516,11 +516,6 @@ export default function Main() {
       <main className="mx-auto w-[min(1160px,calc(100%-40px))] py-14 sm:py-20">
 
         <section className="mb-12">
-          <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em]">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#ff6b5f]" />
-            Área de trabalho
-          </div>
-
           <h1 className="max-w-[700px] font-['Space_Grotesk',Arial,sans-serif] text-[clamp(42px,7vw,72px)] font-bold leading-[0.95] tracking-[-0.055em]">
             Minhas
             <br />

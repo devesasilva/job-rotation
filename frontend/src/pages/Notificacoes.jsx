@@ -95,7 +95,7 @@ export default function Notificacoes() {
             onClick={() => navigate("/main")}
             className="flex items-center gap-2 border-0 bg-transparent text-lg font-bold"
           >
-            <span className="grid h-[30px] w-[30px] place-items-center rounded-lg border-2 border-[#111111]" />
+            <img src="/logo.png" alt="" className="h-[24px] w-[24px] object-contain" />
             Job Rotation
           </button>
           <NotificationBell />

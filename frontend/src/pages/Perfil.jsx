@@ -265,7 +265,8 @@ export default function Perfil() {
             >
               ← Painel
             </button>
-            <span className="font-['Space_Grotesk',Arial,sans-serif] text-base font-bold tracking-tight sm:text-lg">
+            <span className="flex items-center gap-2 font-['Space_Grotesk',Arial,sans-serif] text-base font-bold tracking-tight sm:text-lg">
+              <img src="/logo.png" alt="" className="h-[24px] w-[24px] object-contain" />
               JOB ROTATION
             </span>
           </div>
