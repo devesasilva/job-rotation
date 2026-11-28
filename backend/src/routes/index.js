@@ -8,6 +8,7 @@ const setorRoutes = require('./setorRoutes');
 const organizacaoRoutes = require('./organizacaoRoutes');
 const userRoutes = require('./userRoutes');
 const notificacaoRoutes = require('./notificacaoRoutes');
+const deviceTokenRoutes = require('./deviceTokenRoutes');
 
 router.get('/api', (req, res) => {
   res.send('API está funcionando! 🚀');
@@ -21,6 +22,7 @@ router.use('/organizacoes', organizacaoRoutes);
 router.use('/api/users', userRoutes);
 router.use('/users', userRoutes);
 router.use('/api/notificacoes', notificacaoRoutes);
+router.use('/api/notificacoes/devices', deviceTokenRoutes);
 
 module.exports = router;
 
