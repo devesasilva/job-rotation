@@ -29,6 +29,7 @@ const notificacaoSchema = new mongoose.Schema(
       enum: [
         'ROTACAO_AGENDADA',
         'ROTACAO_CONCLUIDA',
+        'ROTACAO_ATRIBUIDA',
       ],
       required: true,
     },

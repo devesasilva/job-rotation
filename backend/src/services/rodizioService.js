@@ -60,6 +60,40 @@ const validarPeriodo = (dataInicio, dataFim) => {
 const obterIdReferencia = valor =>
   valor?._id || valor || null;
 
+const publicarEventoRotacaoAtribuida = async (
+  rodizio,
+  membro
+) => {
+  if (!membro?.usuario) {
+    return;
+  }
+
+  try {
+    await publicarEvento({
+      eventId: randomUUID(),
+      eventType: 'ROTACAO_ATRIBUIDA',
+      occurredAt: new Date().toISOString(),
+      data: {
+        rodizioId: rodizio._id.toString(),
+        organizacaoId: rodizio.organizacao.toString(),
+        usuarioId: membro.usuario.toString(),
+        ciclo: rodizio.ciclo,
+        dataInicio: rodizio.dataInicio.toISOString(),
+        dataFim: rodizio.dataFim.toISOString(),
+      },
+    });
+  } catch (error) {
+    console.error(
+      '[RodizioService] Falha ao publicar evento de atribuição:',
+      {
+        rodizioId: rodizio._id.toString(),
+        usuarioId: membro.usuario.toString(),
+        erro: error.message,
+      }
+    );
+  }
+};
+
 const popularRodizio = async (
   consulta,
   persistirAtribuicoesLegadas = false
@@ -721,8 +755,17 @@ const adicionarAtribuicao = async (
     membro: membro?._id || null,
     funcao: funcao?._id || null,
   });
+
   sincronizarAssociacoesLegadas(rodizio);
+
   await rodizio.save();
+
+  if (membro) {
+    await publicarEventoRotacaoAtribuida(
+      rodizio,
+      membro
+    );
+  }
 
   return popularRodizio(
     Rodizio.findById(rodizio._id)
@@ -775,6 +818,12 @@ const atualizarAtribuicao = async (
     throw erro;
   }
 
+  const membroAnteriorId = obterIdReferencia(
+    atribuicao.membro
+  )?.toString();
+
+  let membroAtualizado = null;
+
   if (
     Object.prototype.hasOwnProperty.call(
       dados,
@@ -803,6 +852,20 @@ const atualizarAtribuicao = async (
 
   sincronizarAssociacoesLegadas(rodizio);
   await rodizio.save();
+
+  const membroAtualId = obterIdReferencia(
+    atribuicao.membro
+  )?.toString();
+
+  if (
+    membroAtualizado &&
+    membroAtualId !== membroAnteriorId
+  ) {
+    await publicarEventoRotacaoAtribuida(
+      rodizio,
+      membroAtualizado
+    );
+  }
 
   return popularRodizio(
     Rodizio.findById(rodizio._id)
