@@ -25,6 +25,15 @@ const formatarMensagem = (evento) => {
   const fim = formatarData(data.dataFim);
   const ciclo = data.ciclo ? ` ${data.ciclo.toLowerCase()}` : '';
 
+  if (tipo === 'ROTACAO_ATRIBUIDA') {
+    return {
+      titulo: 'Nova rotação atribuída!',
+      mensagem: inicio
+        ? `Uma nova rotação foi atribuída a você, com início em ${inicio}.`
+        : 'Uma nova rotação foi atribuída a você.',
+    };
+  }
+
   if (tipo === 'ROTACAO_AGENDADA') {
     const titulo = 'Rotação agendada';
     const periodo = inicio && fim
@@ -111,14 +120,38 @@ const criarNotificacoesDoEvento = async (evento) => {
     throw new Error('Evento de rotação contém identificadores inválidos.');
   }
 
-  const membros = await MembroOrganizacao.find({
-    organizacao: organizacaoId,
-  }).select('usuario');
+    let destinatarios;
+
+  if (evento.eventType === 'ROTACAO_ATRIBUIDA') {
+    const usuarioId = evento.data.usuarioId;
+
+    if (!mongoose.isValidObjectId(usuarioId)) {
+      throw new Error(
+        'Evento de atribuição contém usuário inválido.'
+      );
+    }
+
+    const membro = await MembroOrganizacao.findOne({
+      organizacao: organizacaoId,
+      usuario: usuarioId,
+    }).select('usuario');
+    
+    if (!membro) {
+      throw new Error(
+        'Participante não pertence à organização informada.'
+      );
+    }
+    destinatarios = [membro];
+  } else {
+    destinatarios = await MembroOrganizacao.find({
+      organizacao: organizacaoId,
+    }).select('usuario');
+  }
 
   const texto = formatarMensagem(evento);
   const criadas = [];
 
-  for (const membro of membros) {
+  for (const membro of destinatarios) {
     try {
       const notificacao = await Notificacao.findOneAndUpdate(
         {

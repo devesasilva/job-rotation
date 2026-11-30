@@ -19,6 +19,10 @@ const processarEvento = async (evento) => {
       await processarRotacaoConcluida(evento);
       break;
 
+    case 'ROTACAO_ATRIBUIDA':
+      await processarRotacaoAtribuida(evento);
+      break;
+
     default:
       throw new Error(
         `Tipo de evento desconhecido: ${evento.eventType}`
@@ -56,6 +60,25 @@ const processarRotacaoConcluida = async (evento) => {
       organizacaoId,
     }
   );
+  await criarNotificacoesDoEvento(evento);
+};
+
+const processarRotacaoAtribuida = async (evento) => {
+  const {
+    rodizioId,
+    organizacaoId,
+    usuarioId,
+  } = evento.data;
+
+  console.log(
+    '[RotacaoAtribuida] Nova atribuição:',
+    {
+      rodizioId,
+      organizacaoId,
+      usuarioId,
+    }
+  );
+
   await criarNotificacoesDoEvento(evento);
 };
 
