@@ -8,6 +8,7 @@ import {
   HeartHandshake,
   Users,
   UsersRound,
+  UserRound,
 } from "lucide-react";
 
 function Home() {
@@ -100,7 +101,7 @@ function Home() {
 
           <button
             onClick={handleRegister}
-            className="px-[17px] py-[8px] bg-sky-600 text-white rounded-lg font-semibold cursor-pointer transition-transform duration-200 hover:bg-sky-950 max-[620px]:px-[13px] max-[620px]:py-[9px] max-[620px]:text-[10px]"
+            className="px-[17px] py-[8px] bg-sky-600 text-white rounded-lg font-semibold cursor-pointer transition-transform duration-200 hover:bg-sky-700 transition-colors max-[620px]:h-[45px] max-[620px]:text-[15px] max-[620px]:px-[13px] max-[620px]:py-[9px] max-[620px]:text-[10px]"
           >
             Começar agora
           </button>
@@ -125,7 +126,7 @@ function Home() {
             <div className="flex items-center gap-3 mt-8 flex-wrap">
               <button
                 onClick={handleRegister}
-                className="inline-flex items-center justify-center gap-[9px] min-h-10 px-[21px] rounded-[9px] font-bold cursor-pointer transition-all duration-200 bg-sky-600 text-white hover:bg-sky-950"
+                className="inline-flex items-center justify-center gap-[9px] min-h-10 px-[21px] rounded-[9px] font-bold cursor-pointer transition-all duration-200 bg-sky-600 text-white hover:bg-sky-700 transition-colors max-[620px]:h-[45px] max-[620px]:text-[15px]"
               >
                 Criar minha organização
               </button>
@@ -140,10 +141,21 @@ function Home() {
           </div>
 
           <div className="reveal opacity-0 translate-y-6 transition-[opacity,transform] duration-700 ease-in-out relative min-h-[440px] grid place-items-center max-[900px]:max-w-[590px] max-[900px]:w-full max-[900px]:mx-auto">
+            <div className="pointer-events-none absolute inset-0 z-10" aria-hidden="true">
+              <div className="home-character absolute left-[-10px] top-[52px] grid h-[72px] w-[72px] place-items-center rounded-full border-[3px] border-white bg-[#ffb4a9] text-[#54251f] shadow-lg max-[620px]:left-0 max-[620px]:top-8">
+                <UserRound size={38} strokeWidth={1.8} />
+              </div>
+              <div className="home-character absolute right-[-8px] top-[115px] grid h-[66px] w-[66px] place-items-center rounded-full border-[3px] border-white bg-[#b7dc58] text-[#28330d] shadow-lg max-[620px]:right-0 max-[620px]:top-[100px]">
+                <UserRound size={34} strokeWidth={1.8} />
+              </div>
+              <div className="home-character absolute bottom-[28px] left-[12px] grid h-[62px] w-[62px] place-items-center rounded-full border-[3px] border-white bg-[#8eb9ff] text-[#172a45] shadow-lg max-[620px]:bottom-6 max-[620px]:left-2">
+                <UserRound size={32} strokeWidth={1.8} />
+              </div>
+            </div>
             <div className="w-full max-w-[490px] aspect-[1/0.92] border-2 border-[#111111] rounded-[24px] relative p-[26px] shadow-[12px_14px_0_#111111] rotate-[1.3deg] max-[620px]:p-[18px] max-[620px]:shadow-[8px_9px_0_#111111]">
               <div className="flex items-center justify-between pb-[18px] border-b-2 border-[#111111]">
                 <div className="font-bold text-xl font-bold">
-                  Rodízio
+                  Rodízio Semanal                                                              
                 </div>
               </div>
 
@@ -461,7 +473,7 @@ function Home() {
             >
               <button
                 type="submit"
-                className="flex-1 h-[40px] px-5 rounded-[9px] bg-sky-600 text-white font-bold cursor-pointer hover:bg-sky-950"
+                className="flex-1 h-[40px] px-5 rounded-[9px] bg-sky-600 text-white font-bold cursor-pointer hover:bg-sky-700 transition-colors max-[620px]:h-[45px] max-[620px]:text-[15px]"
               >
                 Começar
               </button>

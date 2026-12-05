@@ -28,12 +28,14 @@ function AppContent() {
         <Route path="/perfil" element={<Perfil />} />
         <Route path="/notificacoes" element={<Notificacoes />} />
       </Routes>
-      {toasts.map((toast) => (
-        <NotificationToast
-          key={toast.id}
-          notificacao={toast.notificacao}
-        />
-      ))}
+      <div className="pointer-events-none fixed right-5 top-5 z-[70] flex w-[min(360px,calc(100vw-40px))] flex-col gap-3">
+        {toasts.map((toast) => (
+          <NotificationToast
+            key={toast.id}
+            notificacao={toast.notificacao}
+          />
+        ))}
+      </div>
     </div>
   );
 }

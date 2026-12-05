@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useNotifications } from "../contexts/NotificationContext";
+import { LoadingSpinner } from "./Skeleton";
 
 export default function NotificationBell() {
   const navigate = useNavigate();
@@ -63,7 +64,7 @@ export default function NotificationBell() {
       <button
         type="button"
         onClick={() => setAberta((valor) => !valor)}
-        className="relative grid h-[42px] w-[42px] cursor-pointer place-items-center rounded-[9px] border-2 border-[#111111] bg-white text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[3px_3px_0_#111111]"
+        className="relative grid h-10 w-10 cursor-pointer place-items-center rounded-[9px] bg-white text-[#111111] transition-colors hover:bg-gray-50"
         aria-label="Abrir notificações"
         aria-expanded={aberta}
       >
@@ -80,16 +81,18 @@ export default function NotificationBell() {
         </svg>
 
         {naoLidas > 0 && (
-          <span className="absolute -right-2 -top-2 min-w-[22px] rounded-full border-2 border-[#111111] bg-[#ff6b5f] px-1 text-[11px] leading-[18px] text-white">
+          <span className="absolute -right-1.5 -top-1.5 min-w-[20px] rounded-full bg-[#ff6b5f] px-1.5 text-[11px] font-bold leading-[20px] text-white">
             {naoLidas > 99 ? "99+" : naoLidas}
           </span>
         )}
       </button>
 
       {aberta && (
-        <div className="absolute right-0 top-[50px] z-50 w-[min(360px,calc(100vw-32px))] rounded-[14px] border-2 border-[#111111] bg-white p-3 shadow-[6px_6px_0_#111111]">
-          <div className="mb-2 flex items-center justify-between gap-2 border-b border-[#deded9] pb-2">
-            <strong className="text-sm">Notificações</strong>
+        <div className="absolute right-0 top-[48px] z-50 w-[min(360px,calc(100vw-32px))] rounded-[18px] border-[1.5px] border-gray-300 bg-white p-3.5 shadow-xl">
+          <div className="mb-2 flex items-center justify-between gap-2 border-b border-[#deded9] pb-2.5">
+            <strong className="text-sm font-bold text-[#111111]">
+              Notificações
+            </strong>
             <button
               type="button"
               onClick={() => {
@@ -105,39 +108,39 @@ export default function NotificationBell() {
                   });
                 }
               }}
-              className="text-xs text-[#686864] underline"
+              className="cursor-pointer rounded-md px-2 py-1 text-xs font-semibold text-[#555555] transition-colors hover:bg-gray-50 hover:text-[#111111]"
             >
               Som {somAtivado ? "ativado" : "desativado"}
             </button>
           </div>
 
           {indisponivel && (
-            <div className="mb-2 rounded-lg bg-[#fff1ef] px-3 py-2 text-xs text-[#9f342c]">
+            <div className="mb-2 rounded-[10px] border border-[#ff6b5f]/40 bg-[#fff1ef] px-3 py-2 text-xs font-medium text-[#b9362d]">
               As notificações estão temporariamente indisponíveis.
             </div>
           )}
 
           {notificacoes.length === 0 ? (
-            <p className="px-2 py-5 text-center text-sm text-[#686864]">
+            <p className="px-2 py-6 text-center text-sm font-medium text-[#555555]">
               Você ainda não possui notificações.
             </p>
           ) : (
-            <div className="max-h-[360px] space-y-1 overflow-y-auto">
+            <div className="max-h-[360px] space-y-1.5 overflow-y-auto">
               {notificacoes.slice(0, 5).map((notificacao) => (
                 <button
                   type="button"
                   key={notificacao._id}
                   onClick={() => abrirNotificacao(notificacao)}
-                  className={`block w-full rounded-lg border p-3 text-left ${
+                  className={`block w-full cursor-pointer rounded-[12px] border p-3 text-left transition-colors ${
                     notificacao.lida
-                      ? "border-transparent bg-white"
-                      : "border-[#ffd84d] bg-[#fffbea]"
+                      ? "border-transparent bg-white hover:bg-gray-50"
+                      : "border-[#ffd84d] bg-[#fffbeb] hover:bg-[#fef3c7]/60"
                   }`}
                 >
-                  <strong className="block text-sm">
+                  <strong className="block text-sm font-bold text-[#111111]">
                     {notificacao.titulo}
                   </strong>
-                  <span className="mt-1 block line-clamp-2 text-xs font-normal text-[#686864]">
+                  <span className="mt-1 block line-clamp-2 text-xs font-medium text-[#555555]">
                     {notificacao.mensagem}
                   </span>
                 </button>
@@ -145,12 +148,12 @@ export default function NotificationBell() {
             </div>
           )}
 
-          <div className="mt-2 flex items-center justify-between border-t border-[#deded9] pt-2">
+          <div className="mt-2.5 flex items-center justify-between border-t border-[#deded9] pt-2.5">
             <div className="flex gap-3">
               <button
                 type="button"
                 onClick={marcarTodasComoLidas}
-                className="text-xs underline"
+                className="cursor-pointer text-xs font-semibold text-sky-600 transition-colors hover:text-sky-700"
               >
                 Marcar todas como lidas
               </button>
@@ -167,9 +170,12 @@ export default function NotificationBell() {
                     .finally(() => setLimpando(false));
                 }}
                 disabled={limpando}
-                className="text-xs font-bold text-[#b9362d] underline disabled:opacity-50"
+                className="cursor-pointer text-xs font-semibold text-[#b9362d] transition-colors hover:underline disabled:opacity-50"
               >
-                {limpando ? "Limpando..." : "Limpar"}
+                <span className="inline-flex items-center gap-1.5">
+                  {limpando && <LoadingSpinner className="h-3.5 w-3.5" />}
+                  Limpar
+                </span>
               </button>
             </div>
             <button
@@ -178,13 +184,13 @@ export default function NotificationBell() {
                 setAberta(false);
                 navigate("/notificacoes");
               }}
-              className="text-xs font-bold underline"
+              className="cursor-pointer text-xs font-bold text-[#111111] transition-colors hover:text-sky-600"
             >
               Ver todas
             </button>
           </div>
           {erroLimpeza && (
-            <p className="mt-2 text-xs text-[#b9362d]" role="alert">
+            <p className="mt-2 text-xs font-medium text-[#b9362d]" role="alert">
               {erroLimpeza}
             </p>
           )}

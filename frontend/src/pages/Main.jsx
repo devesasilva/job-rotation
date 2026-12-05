@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
-import NotificationBell from "../components/NotificationBell";
+import AppHeader from "../components/AppHeader";
+import Skeleton, { LoadingSpinner } from "../components/Skeleton";
+import { useNotifications } from "../contexts/NotificationContext";
 
 const API = import.meta.env.VITE_BACKEND_API;
 
 export default function Main() {
   const navigate = useNavigate();
+  const { adicionarToast } = useNotifications();
 
   const [organizacoes, setOrganizacoes] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -31,8 +34,6 @@ export default function Main() {
 
   const [excluindo, setExcluindo] = useState(false);
 
-  const [mensagemSucesso, setMensagemSucesso] = useState("");
-
   // Logout
   const [saindo, setSaindo] = useState(false);
 
@@ -40,8 +41,26 @@ export default function Main() {
     carregarDados();
   }, []);
 
-  const carregarDados = async () => {
-    setLoading(true);
+  useEffect(() => {
+    if (!menuAberto) {
+      return undefined;
+    }
+
+    const fecharMenuAoClicarFora = (evento) => {
+      if (!evento.target.closest("[data-menu-organizacao]")) {
+        setMenuAberto(null);
+      }
+    };
+
+    document.addEventListener("mousedown", fecharMenuAoClicarFora);
+    return () =>
+      document.removeEventListener("mousedown", fecharMenuAoClicarFora);
+  }, [menuAberto]);
+
+  const carregarDados = async ({ silencioso = false } = {}) => {
+    if (!silencioso) {
+      setLoading(true);
+    }
     setErrorMsg("");
 
     try {
@@ -86,33 +105,10 @@ export default function Main() {
           "Não foi possível carregar seus dados."
       );
     } finally {
-      setLoading(false);
+      if (!silencioso) {
+        setLoading(false);
+      }
     }
-  };
-
-  /*
-   * Iniciais do usuário
-   */
-  const obterIniciais = (nome = "") => {
-    const partes = nome
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean);
-
-    if (partes.length === 0) {
-      return "?";
-    }
-
-    if (partes.length === 1) {
-      return partes[0]
-        .substring(0, 2)
-        .toUpperCase();
-    }
-
-    return (
-      partes[0][0] +
-      partes[partes.length - 1][0]
-    ).toUpperCase();
   };
 
   /*
@@ -208,16 +204,18 @@ export default function Main() {
         response.data.organizacao;
 
       if (novaOrganizacao?._id) {
+        adicionarToast("Organização criada com sucesso.");
         navigate(
           `/organizacao/${novaOrganizacao._id}`
         );
         return;
       }
 
-      await carregarDados();
+      await carregarDados({ silencioso: true });
 
       setModalAberto(false);
       setNomeOrganizacao("");
+      adicionarToast("Organização criada com sucesso.");
     } catch (error) {
       console.error(
         "Erro ao criar organização:",
@@ -227,6 +225,10 @@ export default function Main() {
       setErrorMsg(
         error.response?.data?.mensagem ||
           "Não foi possível criar a organização."
+      );
+      adicionarToast(
+        error.response?.data?.mensagem || "Não foi possível criar a organização.",
+        "erro"
       );
     } finally {
       setCriando(false);
@@ -312,13 +314,7 @@ export default function Main() {
       setNomeOrganizacao("");
       setErrorMsg("");
 
-      setMensagemSucesso(
-        "Organização atualizada com sucesso!"
-      );
-
-      setTimeout(() => {
-        setMensagemSucesso("");
-      }, 3000);
+      adicionarToast("Organização atualizada com sucesso.");
     } catch (error) {
       console.error(
         "Erro ao editar organização:",
@@ -328,6 +324,10 @@ export default function Main() {
       setErrorMsg(
         error.response?.data?.mensagem ||
           "Não foi possível editar a organização."
+      );
+      adicionarToast(
+        error.response?.data?.mensagem || "Não foi possível editar a organização.",
+        "erro"
       );
     } finally {
       setSalvandoEdicao(false);
@@ -390,14 +390,7 @@ export default function Main() {
       );
 
       setOrganizacaoParaExcluir(null);
-
-      setMensagemSucesso(
-        "Organização excluída com sucesso!"
-      );
-
-      setTimeout(() => {
-        setMensagemSucesso("");
-      }, 3000);
+      adicionarToast("Organização excluída com sucesso!");
     } catch (error) {
       console.error(
         "Erro ao excluir organização:",
@@ -407,6 +400,10 @@ export default function Main() {
       setErrorMsg(
         error.response?.data?.mensagem ||
           "Não foi possível excluir a organização."
+      );
+      adicionarToast(
+        error.response?.data?.mensagem || "Não foi possível excluir a organização.",
+        "erro"
       );
     } finally {
       setExcluindo(false);
@@ -428,147 +425,75 @@ export default function Main() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-[#111111]">
-      <header className="sticky top-0 z-30 border-b-2 border-[#111111] bg-white/95 backdrop-blur-[10px]">
-        <div className="mx-auto flex h-[74px] w-[min(1160px,calc(100%-40px))] items-center justify-between gap-5">
+    <div className="min-h-screen bg-white font-['DM_Sans',Arial,sans-serif] text-[#111111] text-base leading-[1.5]">
+      <AppHeader
+        usuario={usuario}
+        saindo={saindo}
+        onLogout={handleLogout}
+      />
 
-          {/* Logo */}
-          <button
-            type="button"
-            onClick={() => navigate("/main")}
-            className="flex cursor-pointer items-center gap-[10px] border-0 bg-transparent p-0 font-['Space_Grotesk',Arial,sans-serif] text-[18px] font-bold tracking-[-0.04em] text-[#111111]"
-          >
-            <img src="/logo.png" alt="" className="h-[24px] w-[24px] object-contain" />
-
-            <span>
-              Job Rotation
-            </span>
-          </button>
-
-          {/* Usuário + Logout */}
-          <div className="flex items-center gap-3">
-            <NotificationBell />
-
-            <div className="hidden text-right sm:block">
-              <p className="text-xs font-bold text-[#111111]">
-                {usuario?.nome || "Usuário"}
-              </p>
-
-              <p className="text-[11px] text-[#686864]">
-                Minha conta
-              </p>
-            </div>
-
-            {/* Avatar */}
-            <button
-              type="button"
-              onClick={() => navigate('/perfil')}
-              className="grid h-[42px] w-[42px] cursor-pointer place-items-center overflow-hidden rounded-full border-2 border-[#111111] bg-[#ffd84d] font-['Space_Grotesk',Arial,sans-serif] text-sm font-bold transition-transform duration-200 hover:-translate-y-1 hover:shadow-[3px_3px_0_#111111]"
-              title={usuario?.nome ? `Perfil de ${usuario.nome}` : "Meu perfil"}
-            >
-              {usuario?.avatarUrl ? (
-                <img
-                  src={usuario.avatarUrl}
-                  alt={usuario?.nome || "Foto de perfil"}
-                  className="h-full w-full rounded-full object-cover"
-                />
-              ) : (
-                obterIniciais(
-                  usuario?.nome
-                )
-              )}
-            </button>
-
-            {/* Logout */}
-            <button
-              type="button"
-              onClick={handleLogout}
-              disabled={saindo}
-              title="Sair"
-              className="flex h-[42px] cursor-pointer items-center gap-2 rounded-[9px] bg-white px-3 font-bold text-[#b9362d] transition-all duration-200 hover:-translate-y-1 hover:bg-[#fff1ef] hover:shadow-[3px_3px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none"
-            >
-              {/* Ícone de sair */}
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-5 w-5"
-              >
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <path d="M16 17l5-5-5-5" />
-                <path d="M21 12H9" />
-              </svg>
-
-              <span className="hidden sm:inline">
-                {saindo
-                  ? "Saindo..."
-                  : "Sair"}
-              </span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto w-[min(1160px,calc(100%-40px))] py-14 sm:py-20">
-
+      <main className="mx-auto w-[min(1160px,calc(100%-40px))] py-12 sm:py-16 max-[620px]:w-[min(calc(100%-28px),1160px)]">
         <section className="mb-12">
-          <h1 className="max-w-[700px] font-['Space_Grotesk',Arial,sans-serif] text-[clamp(42px,7vw,72px)] font-bold leading-[0.95] tracking-[-0.055em]">
+          <div className="mb-3 text-xs font-extrabold uppercase tracking-[0.12em] text-[#111111]">
+            Painel
+          </div>
+
+          <h1 className="max-w-[700px] text-[clamp(42px,6vw,68px)] font-bold leading-[0.98] tracking-[-0.055em]">
             Minhas
             <br />
-            organizações.
+            <span className="relative inline z-[1] after:content-[''] after:absolute after:z-[-1] after:left-[-5px] after:right-[-5px] after:bottom-[2px] after:h-4 after:bg-[#ffd84d] after:rotate-[-1.2deg]">
+              organizações.
+            </span>
           </h1>
 
-          <p className="mt-5 max-w-[600px] text-[17px] leading-relaxed text-[#686864]">
+          <p className="mt-5 max-w-[600px] text-[17px] font-medium leading-relaxed text-[#3f3f3c]">
             Acesse suas organizações ou crie uma nova para começar
             a organizar pessoas, funções e rodízios.
           </p>
         </section>
-
-        {/* ALERTA DE SUCESSO */}
-        {mensagemSucesso && (
-          <div
-            role="alert"
-            className="mb-6 rounded-[12px] border-2 border-[#111111] bg-[#dff5b5] px-4 py-3 text-sm font-bold text-[#111111] shadow-[4px_4px_0_#111111]"
-          >
-            ✓ {mensagemSucesso}
-          </div>
-        )}
 
         {errorMsg &&
           !modalAberto &&
           !organizacaoParaExcluir && (
             <div
               role="alert"
-              className="mb-6 rounded-[12px] border-2 border-[#ff6b5f] bg-[#fff1ef] px-4 py-3 text-sm font-medium text-[#b9362d]"
+              className="mb-6 rounded-[12px] border-[1.5px] border-[#ff6b5f]/60 bg-[#fff1ef] px-4 py-3 text-sm font-medium text-[#b9362d]"
             >
               {errorMsg}
             </div>
           )}
 
         {loading ? (
-          <div className="flex min-h-[220px] items-center justify-center rounded-[18px] border-2 border-[#111111] bg-[#f8f7f4]">
-            <p className="font-semibold text-[#686864]">
-              Carregando suas organizações...
-            </p>
+          <div
+            className="grid gap-4 md:grid-cols-2"
+            role="status"
+            aria-label="Carregando organizações"
+          >
+            {[0, 1, 2, 3].map((item) => (
+              <div
+                key={item}
+                className="rounded-[18px] border-[1.5px] border-gray-200 bg-white p-6"
+              >
+                <Skeleton className="mb-6 h-12 w-12 rounded-full" />
+                <Skeleton className="h-7 w-2/3" />
+                <Skeleton className="mt-3 h-4 w-1/3" />
+              </div>
+            ))}
           </div>
         ) : (
           <>
             {organizacoes.length === 0 && (
-              <section className="rounded-[24px] border-2 border-[#111111] bg-[#f8f7f4] p-8 shadow-[8px_9px_0_#111111] sm:p-12">
+              <section className="rounded-[24px] border-[1.5px] border-gray-300 bg-gray-50/70 p-8 sm:p-12">
                 <div className="max-w-[620px]">
-                  <div className="mb-6 grid h-14 w-14 place-items-center rounded-xl border-2 border-[#111111] bg-[#8eb9ff] text-2xl font-bold">
+                  <div className="mb-6 grid h-12 w-12 place-items-center rounded-full bg-[#8eb9ff] text-2xl font-bold text-[#111111]">
                     +
                   </div>
 
-                  <h2 className="font-['Space_Grotesk',Arial,sans-serif] text-3xl font-bold tracking-[-0.05em] sm:text-4xl">
+                  <h2 className="text-3xl font-bold tracking-[-0.045em] sm:text-4xl">
                     Nenhuma organização no momento.
                   </h2>
 
-                  <p className="mt-4 max-w-[520px] text-[15px] leading-relaxed text-[#686864]">
+                  <p className="mt-4 max-w-[520px] text-[15px] font-medium leading-relaxed text-[#555555]">
                     Crie sua primeira organização para começar a
                     adicionar pessoas, funções e montar seus rodízios.
                   </p>
@@ -576,7 +501,7 @@ export default function Main() {
                   <button
                     type="button"
                     onClick={abrirModalCriacao}
-                    className="mt-7 inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-[9px] border-2 border-[#111111] bg-[#111111] px-5 font-bold text-white transition-all duration-200 hover:-translate-y-1 hover:shadow-[5px_5px_0_#111111]"
+                    className="mt-7 inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[9px] bg-sky-600 px-5 font-bold text-white transition-colors hover:bg-sky-700"
                   >
                     + Criar organização
                   </button>
@@ -586,17 +511,17 @@ export default function Main() {
 
             {organizacoes.length > 0 && (
               <section>
-                <div className="mb-5 flex items-center justify-between gap-4">
-                  <h2 className="font-['Space_Grotesk',Arial,sans-serif] text-2xl font-bold tracking-[-0.04em]">
+                <div className="mb-6 flex items-center justify-between gap-4">
+                  <h2 className="text-2xl font-bold tracking-[-0.04em]">
                     Suas organizações
                   </h2>
 
                   <button
                     type="button"
                     onClick={abrirModalCriacao}
-                    className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[9px] border-2 border-[#111111] bg-[#111111] px-4 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111]"
+                    className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-[9px] bg-sky-600 px-4 text-sm font-bold text-white transition-colors hover:bg-sky-700"
                   >
-                    + Criar organização
+                    + Criar
                   </button>
                 </div>
 
@@ -605,10 +530,14 @@ export default function Main() {
                     (organizacao, index) => (
                       <article
                         key={organizacao._id}
-                        className="relative rounded-[18px] border-2 border-[#111111] bg-white p-6 transition-transform duration-200 hover:-translate-y-1 hover:shadow-[6px_7px_0_#111111]"
+                        className={`relative rounded-[18px] border-[1.5px] border-gray-300 bg-white p-6 transition-all duration-200 hover:border-gray-400 hover:shadow-md ${
+                          menuAberto === organizacao._id
+                            ? "z-30"
+                            : "z-0 hover:-translate-y-1"
+                        }`}
                       >
                         <div
-                          className={`mb-6 grid h-12 w-12 place-items-center rounded-xl border-2 border-[#111111] text-xl font-bold ${
+                          className={`mb-6 grid h-12 w-12 place-items-center rounded-full text-lg font-bold text-[#111111] ${
                             index % 3 === 0
                               ? "bg-[#ff6b5f]"
                               : index % 3 === 1
@@ -631,16 +560,16 @@ export default function Main() {
                             }
                             className="cursor-pointer text-left"
                           >
-                            <h3 className="font-['Space_Grotesk',Arial,sans-serif] text-2xl font-bold leading-tight tracking-[-0.04em] hover:underline hover:underline-offset-4">
+                            <h3 className="text-2xl font-semibold leading-tight tracking-[-0.04em] hover:text-sky-600 transition-colors">
                               {organizacao.nome}
                             </h3>
 
-                            <p className="mt-2 text-sm text-[#686864]">
+                            <p className="mt-2 text-sm font-medium text-[#555555]">
                               Clique para acessar
                             </p>
                           </button>
 
-                          <div className="relative">
+                          <div className="relative" data-menu-organizacao>
                             <button
                               type="button"
                               onClick={() =>
@@ -651,7 +580,7 @@ export default function Main() {
                                     : organizacao._id
                                 )
                               }
-                              className="grid h-9 w-9 cursor-pointer place-items-center rounded-lg border-2 border-[#111111] bg-white text-xl font-bold leading-none transition-colors hover:bg-[#f8f7f4]"
+                              className="grid h-9 w-9 cursor-pointer place-items-center border-0 bg-transparent text-xl font-bold leading-none transition-colors hover:text-sky-600"
                               aria-label={`Opções de ${organizacao.nome}`}
                             >
                               ⋮
@@ -659,7 +588,7 @@ export default function Main() {
 
                             {menuAberto ===
                               organizacao._id && (
-                              <div className="absolute right-0 top-11 z-20 w-40 overflow-hidden rounded-[12px] border-2 border-[#111111] bg-white shadow-[5px_6px_0_#111111]">
+                              <div className="absolute right-0 top-11 z-40 w-40 overflow-hidden rounded-[14px] border-[1.5px] border-gray-300 bg-white shadow-lg">
 
                                 <button
                                   type="button"
@@ -668,7 +597,7 @@ export default function Main() {
                                       organizacao._id
                                     )
                                   }
-                                  className="block w-full cursor-pointer px-4 py-3 text-left text-sm font-semibold hover:bg-[#f8f7f4]"
+                                  className="block w-full cursor-pointer px-4 py-3 text-left text-sm font-semibold text-[#111111] hover:bg-gray-50"
                                 >
                                   Visualizar
                                 </button>
@@ -680,7 +609,7 @@ export default function Main() {
                                       organizacao
                                     )
                                   }
-                                  className="block w-full cursor-pointer border-t border-[#deded9] px-4 py-3 text-left text-sm font-semibold hover:bg-[#f8f7f4]"
+                                  className="block w-full cursor-pointer border-t border-[#deded9] px-4 py-3 text-left text-sm font-semibold text-[#111111] hover:bg-gray-50"
                                 >
                                   Editar
                                 </button>
@@ -713,30 +642,28 @@ export default function Main() {
       {/* MODAL DE CRIAÇÃO / EDIÇÃO */}
       {modalAberto && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/50 px-5 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/40 px-5 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) {
               fecharModalOrganizacao();
             }
           }}
         >
-          <div className="w-full max-w-[500px] rounded-[24px] border-2 border-[#111111] bg-white p-7 shadow-[10px_12px_0_#111111] sm:p-8">
+          <div className="w-full max-w-[500px] rounded-[24px] border-[1.5px] border-gray-300 bg-white p-7 shadow-xl sm:p-8">
             <div className="mb-7">
-              <div className="mb-5 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em]">
-                <span
-                  className={`h-2.5 w-2.5 rounded-full ${
-                    organizacaoParaEditar
-                      ? "bg-[#b7dc58]"
-                      : "bg-[#ffd84d]"
-                  }`}
-                />
-
+              <div
+                className={`mb-4 inline-flex items-center rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-[#111111] ${
+                  organizacaoParaEditar
+                    ? "bg-[#b7dc58]"
+                    : "bg-[#ffd84d]"
+                }`}
+              >
                 {organizacaoParaEditar
                   ? "Editar organização"
                   : "Nova organização"}
               </div>
 
-              <h2 className="font-['Space_Grotesk',Arial,sans-serif] text-4xl font-bold leading-[0.95] tracking-[-0.055em]">
+              <h2 className="text-3xl font-bold leading-[1.02] tracking-[-0.045em] sm:text-4xl">
                 {organizacaoParaEditar ? (
                   <>
                     Edite sua
@@ -752,7 +679,7 @@ export default function Main() {
                 )}
               </h2>
 
-              <p className="mt-4 text-sm leading-relaxed text-[#686864]">
+              <p className="mt-3 text-sm font-medium leading-relaxed text-[#555555]">
                 {organizacaoParaEditar
                   ? "Altere o nome da sua organização."
                   : "Escolha um nome para identificar sua organização dentro do Job Rotation."}
@@ -788,11 +715,11 @@ export default function Main() {
                 disabled={
                   criando || salvandoEdicao
                 }
-                className="w-full border-0 border-b-2 border-[#deded9] bg-transparent px-0 py-3 text-[15px] text-[#111111] outline-none transition-colors placeholder:text-[#aaaaaa] focus:border-[#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-3 text-[15px] text-[#111111] outline-none transition-colors placeholder:text-[#9ca3af] focus:border-sky-600 disabled:cursor-not-allowed disabled:opacity-60"
               />
 
               {errorMsg && (
-                <div className="mt-4 rounded-lg border border-[#ff6b5f] bg-[#fff1ef] px-3 py-2 text-sm font-medium text-[#b9362d]">
+                <div className="mt-4 rounded-[10px] border border-[#ff6b5f]/60 bg-[#fff1ef] px-3.5 py-2.5 text-sm font-medium text-[#b9362d]">
                   {errorMsg}
                 </div>
               )}
@@ -804,7 +731,7 @@ export default function Main() {
                   disabled={
                     criando || salvandoEdicao
                   }
-                  className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+                  className="min-h-11 cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-5 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Cancelar
                 </button>
@@ -814,15 +741,14 @@ export default function Main() {
                   disabled={
                     criando || salvandoEdicao
                   }
-                  className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#111111] px-5 font-bold text-white transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+                  className="min-h-11 cursor-pointer rounded-[9px] bg-sky-600 px-5 text-sm font-bold text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {organizacaoParaEditar
-                    ? salvandoEdicao
-                      ? "Salvando..."
-                      : "Salvar alterações →"
-                    : criando
-                    ? "Criando..."
-                    : "Criar organização →"}
+                  <span className="inline-flex items-center gap-2">
+                    {(salvandoEdicao || criando) && <LoadingSpinner />}
+                    {organizacaoParaEditar
+                      ? "Salvar alterações"
+                      : "Criar organização"}
+                  </span>
                 </button>
               </div>
             </form>
@@ -833,7 +759,7 @@ export default function Main() {
       {/* MODAL DE EXCLUSÃO */}
       {organizacaoParaExcluir && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/50 px-5 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/40 px-5 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (
               e.target === e.currentTarget &&
@@ -846,20 +772,19 @@ export default function Main() {
             }
           }}
         >
-          <div className="w-full max-w-[500px] rounded-[24px] border-2 border-[#111111] bg-white p-7 shadow-[10px_12px_0_#111111] sm:p-8">
+          <div className="w-full max-w-[500px] rounded-[24px] border-[1.5px] border-gray-300 bg-white p-7 shadow-xl sm:p-8">
             <div className="mb-7">
-              <div className="mb-5 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em]">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#ff6b5f]" />
+              <div className="mb-4 inline-flex items-center rounded-full bg-[#ff6b5f] px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-white">
                 Excluir organização
               </div>
 
-              <h2 className="font-['Space_Grotesk',Arial,sans-serif] text-4xl font-bold leading-[0.95] tracking-[-0.055em]">
+              <h2 className="text-3xl font-bold leading-[1.02] tracking-[-0.045em] sm:text-4xl">
                 Excluir esta
                 <br />
                 organização?
               </h2>
 
-              <p className="mt-4 text-sm leading-relaxed text-[#686864]">
+              <p className="mt-4 text-sm font-medium leading-relaxed text-[#555555]">
                 Deseja realmente excluir a organização{" "}
                 <strong className="font-bold text-[#111111]">
                   {
@@ -869,14 +794,14 @@ export default function Main() {
                 ?
               </p>
 
-              <p className="mt-3 text-sm leading-relaxed text-[#b9362d]">
+              <p className="mt-3 text-sm font-medium leading-relaxed text-[#b9362d]">
                 Essa ação removerá a organização e
                 seus membros.
               </p>
             </div>
 
             {errorMsg && (
-              <div className="mb-5 rounded-lg border border-[#ff6b5f] bg-[#fff1ef] px-3 py-2 text-sm font-medium text-[#b9362d]">
+              <div className="mb-5 rounded-[10px] border border-[#ff6b5f]/60 bg-[#fff1ef] px-3.5 py-2.5 text-sm font-medium text-[#b9362d]">
                 {errorMsg}
               </div>
             )}
@@ -891,7 +816,7 @@ export default function Main() {
                   );
                   setErrorMsg("");
                 }}
-                className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+                className="min-h-11 cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-5 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Cancelar
               </button>
@@ -900,11 +825,12 @@ export default function Main() {
                 type="button"
                 onClick={confirmarExclusao}
                 disabled={excluindo}
-                className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#ff6b5f] px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+                className="min-h-11 cursor-pointer rounded-[9px] bg-[#ff6b5f] px-5 text-sm font-bold text-white transition-colors hover:bg-[#e85a4f] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {excluindo
-                  ? "Excluindo..."
-                  : "Excluir organização"}
+                <span className="inline-flex items-center gap-2">
+                  {excluindo && <LoadingSpinner />}
+                  Excluir organização
+                </span>
               </button>
             </div>
           </div>

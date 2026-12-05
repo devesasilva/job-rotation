@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const Rodizio = require('../models/Rodizio');
 const MembroOrganizacao = require('../models/MembroOrganizacao');
 const Funcao = require('../models/Funcao');
+const avatarService = require('./avatarService');
 
 const { randomUUID } = require('node:crypto');
 
@@ -60,6 +61,32 @@ const validarPeriodo = (dataInicio, dataFim) => {
 const obterIdReferencia = valor =>
   valor?._id || valor || null;
 
+const incluirAvatarUrl = async dados => {
+  const incluirNoMembro = async membro => {
+    if (!membro?.usuario || typeof membro.usuario !== 'object') {
+      return membro;
+    }
+
+    const usuario = { ...membro.usuario };
+    usuario.avatarUrl = await avatarService.obterUrlAvatar(usuario);
+    delete usuario.avatar;
+
+    return { ...membro, usuario };
+  };
+
+  const membros = await Promise.all(
+    (dados.membros || []).map(incluirNoMembro)
+  );
+  const atribuicoes = await Promise.all(
+    (dados.atribuicoes || []).map(async atribuicao => ({
+      ...atribuicao,
+      membro: await incluirNoMembro(atribuicao.membro),
+    }))
+  );
+
+  return { ...dados, membros, atribuicoes };
+};
+
 const publicarEventoRotacaoAtribuida = async (
   rodizio,
   membro
@@ -103,7 +130,7 @@ const popularRodizio = async (
       path: 'membros',
       populate: {
         path: 'usuario',
-        select: 'nome email',
+        select: 'nome email avatar',
       },
     })
     .populate('funcoes', 'nome descricao')
@@ -111,7 +138,7 @@ const popularRodizio = async (
       path: 'atribuicoes.membro',
       populate: {
         path: 'usuario',
-        select: 'nome email',
+        select: 'nome email avatar',
       },
     })
     .populate('atribuicoes.funcao', 'nome descricao');
@@ -129,7 +156,7 @@ const popularRodizio = async (
           path: 'atribuicoes.membro',
           populate: {
             path: 'usuario',
-            select: 'nome email',
+            select: 'nome email avatar',
           },
         });
         await rodizio.populate(
@@ -151,11 +178,11 @@ const popularRodizio = async (
           })),
         ];
 
-        return dados;
+        return incluirAvatarUrl(dados);
       }
     }
 
-    return rodizio.toObject();
+    return incluirAvatarUrl(rodizio.toObject());
   };
 
   return Array.isArray(resultado)

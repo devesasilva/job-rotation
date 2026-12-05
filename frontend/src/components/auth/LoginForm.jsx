@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import axios from "axios";
 import { useNavigate, Link } from "react-router-dom";
+import { LoadingSpinner } from "../Skeleton";
 
 const API = import.meta.env.VITE_BACKEND_API;
 
@@ -13,7 +14,7 @@ function UnderlineInput({
   placeholder,
 }) {
   return (
-    <div className="mb-6">
+    <div className="mb-5">
       <label
         htmlFor={id}
         className="mb-2 block text-xs font-bold uppercase tracking-[0.08em] text-[#111111]"
@@ -27,7 +28,7 @@ function UnderlineInput({
         value={value}
         onChange={onChange}
         placeholder={placeholder}
-        className="w-full border-0 border-b-2 border-[#deded9] bg-transparent px-0 py-3 text-[15px] text-[#111111] outline-none transition-colors placeholder:text-[#aaaaaa] focus:border-[#111111]"
+        className="w-full rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-3 text-[15px] text-[#111111] outline-none transition-colors placeholder:text-[#9ca3af] focus:border-sky-600"
       />
     </div>
   );
@@ -112,7 +113,7 @@ export default function LoginForm() {
       />
 
       {errorMsg && (
-        <div className="mb-4 rounded-lg border border-[#ff6b5f] bg-[#fff1ef] px-3 py-2 text-center text-sm font-medium text-[#b9362d]">
+        <div className="mb-4 rounded-[10px] border border-[#ff6b5f]/60 bg-[#fff1ef] px-3.5 py-2.5 text-center text-sm font-medium text-[#b9362d]">
           {errorMsg}
         </div>
       )}
@@ -120,17 +121,23 @@ export default function LoginForm() {
       <button
         type="submit"
         disabled={loading}
-        className="group mt-2 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[9px] border-2 border-[#111111] bg-[#111111] px-5 font-bold text-white transition-all duration-200 hover:-translate-y-1 hover:shadow-[5px_5px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+        className="mt-2 flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-[9px] bg-sky-600 px-5 font-bold text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {loading ? "Entrando..." : "Entrar →"}
+        <span className="inline-flex items-center gap-2">
+          {loading && <LoadingSpinner />}
+          Entrar
+        </span>
       </button>
 
-      <Link
-        to="/register"
-        className="mt-5 block text-center text-sm font-semibold text-[#111111] underline decoration-[#ffd84d] decoration-2 underline-offset-4 transition-colors hover:text-[#686864]"
-      >
-        Não tem uma conta? Cadastre-se
-      </Link>
+      <p className="mt-5 text-center text-sm font-medium text-[#555555]">
+        Não tem uma conta?{" "}
+        <Link
+          to="/register"
+          className="font-bold text-sky-600 transition-colors hover:text-sky-700"
+        >
+          Cadastre-se
+        </Link>
+      </p>
     </form>
   );
 }
