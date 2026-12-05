@@ -101,7 +101,7 @@ export default function Notificacoes() {
             <button
               type="button"
               onClick={() => navigate(-1)}
-              className="mb-5 inline-flex cursor-pointer items-center gap-2 rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-2 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50"
+              className="mb-5 inline-flex cursor-pointer items-center gap-2 rounded-[9px] bg-white px-3.5 py-2 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50"
             >
               <ArrowLeft size={16} strokeWidth={2.2} aria-hidden="true" />
               <span>Voltar</span>
