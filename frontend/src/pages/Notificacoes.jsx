@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import NotificationBell from "../components/NotificationBell";
+import { ArrowLeft } from "lucide-react";
+import AppHeader from "../components/AppHeader";
+import Skeleton, { LoadingSpinner } from "../components/Skeleton";
 import { useNotifications } from "../contexts/NotificationContext";
 import { listarNotificacoes } from "../services/notificacaoService";
 
@@ -87,39 +89,34 @@ export default function Notificacoes() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f8f7f4] text-[#111111]">
-      <header className="sticky top-0 z-30 border-b-2 border-[#111111] bg-white/95">
-        <div className="mx-auto flex h-[74px] w-[min(1160px,calc(100%-40px))] items-center justify-between">
-          <button
-            type="button"
-            onClick={() => navigate("/main")}
-            className="flex items-center gap-2 border-0 bg-transparent text-lg font-bold"
-          >
-            <span className="grid h-[30px] w-[30px] place-items-center rounded-lg border-2 border-[#111111]" />
-            Job Rotation
-          </button>
-          <NotificationBell />
-        </div>
-      </header>
+    <div className="min-h-screen bg-white font-['DM_Sans',Arial,sans-serif] text-[#111111] text-base leading-[1.5]">
+      <AppHeader
+        showNotifications={true}
+      />
 
-      <main className="mx-auto w-[min(1160px,calc(100%-40px))] py-8">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <main className="mx-auto w-[min(1160px,calc(100%-40px))] py-10 sm:py-14 max-[620px]:w-[min(calc(100%-28px),1160px)]">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <button
               type="button"
               onClick={() => navigate(-1)}
-              className="mb-2 text-sm underline"
+              className="mb-5 inline-flex cursor-pointer items-center gap-2 rounded-[9px] bg-white px-3.5 py-2 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50"
             >
-              Voltar
+              <ArrowLeft size={16} strokeWidth={2.2} aria-hidden="true" />
+              <span>Voltar</span>
             </button>
-            <h1 className="text-3xl font-bold">Notificações</h1>
+            <h1 className="text-[clamp(36px,5vw,56px)] font-bold leading-[0.98] tracking-[-0.055em]">
+              <span className="relative inline z-[1] after:content-[''] after:absolute after:z-[-1] after:left-[-5px] after:right-[-5px] after:bottom-[2px] after:h-3.5 after:bg-[#ffd84d] after:rotate-[-1.2deg]">
+                Notificações.
+              </span>
+            </h1>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2.5">
             <button
               type="button"
               onClick={marcarTodas}
-              className="rounded-[9px] border-2 border-[#111111] bg-[#ffd84d] px-4 py-2"
+              className="cursor-pointer rounded-[9px] bg-sky-600 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-sky-700"
             >
               Marcar todas como lidas
             </button>
@@ -127,21 +124,24 @@ export default function Notificacoes() {
               type="button"
               onClick={limparTodasPermanentemente}
               disabled={limpandoTodas}
-              className="rounded-[9px] border-2 border-[#111111] bg-[#ffb6ae] px-4 py-2 text-[#7f271f] disabled:opacity-50"
+              className="cursor-pointer rounded-[9px] border-[1.5px] border-[#ff6b5f]/50 bg-[#fff1ef] px-4 py-2.5 text-sm font-bold text-[#b9362d] transition-colors hover:bg-[#ffe4e1] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {limpandoTodas ? "Limpando..." : "Limpar todas"}
+              <span className="inline-flex items-center gap-2">
+                {limpandoTodas && <LoadingSpinner />}
+                Limpar todas
+              </span>
             </button>
           </div>
         </div>
 
-        <div className="mb-4 flex gap-2">
+        <div className="mb-6 flex gap-2">
           <button
             type="button"
             onClick={() => setFiltro("todas")}
-            className={`rounded-lg border-2 px-4 py-2 ${
+            className={`cursor-pointer rounded-[9px] px-4 py-2 text-sm font-bold transition-colors ${
               filtro === "todas"
-                ? "border-[#111111] bg-[#111111] text-white"
-                : "border-[#deded9] bg-white"
+                ? "bg-[#111111] text-white"
+                : "border-[1.5px] border-gray-300 bg-white text-[#111111] hover:bg-gray-50"
             }`}
           >
             Todas
@@ -149,10 +149,10 @@ export default function Notificacoes() {
           <button
             type="button"
             onClick={() => setFiltro("nao-lidas")}
-            className={`rounded-lg border-2 px-4 py-2 ${
+            className={`cursor-pointer rounded-[9px] px-4 py-2 text-sm font-bold transition-colors ${
               filtro === "nao-lidas"
-                ? "border-[#111111] bg-[#111111] text-white"
-                : "border-[#deded9] bg-white"
+                ? "bg-[#111111] text-white"
+                : "border-[1.5px] border-gray-300 bg-white text-[#111111] hover:bg-gray-50"
             }`}
           >
             Não lidas
@@ -160,29 +160,42 @@ export default function Notificacoes() {
         </div>
 
         {indisponivel && (
-          <div className="mb-4 rounded-lg border border-[#d8b5b0] bg-[#fff1ef] px-4 py-3 text-sm">
+          <p role="status" className="mb-4 text-sm font-medium text-[#b9362d]">
             As notificações estão temporariamente indisponíveis.
-          </div>
+          </p>
         )}
 
         {carregando ? (
-          <p className="py-10 text-center text-[#686864]">
-            Carregando notificações...
-          </p>
+          <div
+            className="space-y-3"
+            role="status"
+            aria-label="Carregando notificações"
+          >
+            {[0, 1, 2, 3].map((item) => (
+              <div
+                key={item}
+                className="rounded-[18px] border-[1.5px] border-gray-300 p-5"
+              >
+                <Skeleton className="h-5 w-1/3" />
+                <Skeleton className="mt-3 h-4 w-full" />
+                <Skeleton className="mt-2 h-4 w-2/3" />
+              </div>
+            ))}
+          </div>
         ) : erro ? (
-          <div className="rounded-xl border-2 border-[#111111] bg-white p-6 text-center">
-            <p>{erro}</p>
+          <div className="rounded-[18px] border-[1.5px] border-gray-300 bg-white p-8 text-center">
+            <p className="font-medium text-[#555555]">{erro}</p>
             <button
               type="button"
               onClick={() => carregar(pagina)}
-              className="mt-3 underline"
+              className="mt-4 cursor-pointer rounded-[9px] bg-sky-100 px-4 py-2 text-sm font-bold text-sky-600 transition-colors hover:bg-sky-50"
             >
               Tentar novamente
             </button>
           </div>
         ) : itens.length === 0 ? (
-          <div className="rounded-xl border-2 border-[#111111] bg-white p-10 text-center">
-            <p className="font-semibold">
+          <div className="rounded-[18px] border-[1.5px] border-gray-300 bg-gray-50/70 p-10 text-center">
+            <p className="font-semibold text-[#555555]">
               Nenhuma notificação encontrada.
             </p>
           </div>
@@ -191,21 +204,21 @@ export default function Notificacoes() {
             {itens.map((notificacao) => (
               <article
                 key={notificacao._id}
-                className={`rounded-xl border-2 p-5 ${
+                className={`rounded-[18px] border-[1.5px] p-5 transition-colors ${
                   notificacao.lida
-                    ? "border-[#deded9] bg-white"
-                    : "border-[#111111] bg-[#fffbea]"
+                    ? "border-gray-300 bg-white"
+                    : "border-[#ffd84d] bg-[#fffbeb]"
                 }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h2 className="text-lg font-bold">
+                    <h2 className="text-lg font-bold tracking-[-0.02em] text-[#111111]">
                       {notificacao.titulo}
                     </h2>
-                    <p className="mt-1 text-sm font-normal text-[#686864]">
+                    <p className="mt-1 text-sm font-medium text-[#555555]">
                       {notificacao.mensagem}
                     </p>
-                    <p className="mt-2 text-xs text-[#686864]">
+                    <p className="mt-2 text-xs font-medium text-[#777777]">
                       {new Date(
                         notificacao.createdAt
                       ).toLocaleString("pt-BR")}
@@ -219,7 +232,7 @@ export default function Notificacoes() {
                         onClick={() =>
                           marcarIndividual(notificacao)
                         }
-                        className="rounded-lg border-2 border-[#111111] bg-white px-3 py-2 text-sm"
+                        className="cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-2 text-xs font-bold text-[#111111] transition-colors hover:bg-gray-50"
                       >
                         Marcar como lida
                       </button>
@@ -232,23 +245,23 @@ export default function Notificacoes() {
         )}
 
         {itens.length > 0 && (
-          <div className="mt-6 flex items-center justify-center gap-3">
+          <div className="mt-8 flex items-center justify-center gap-3">
             <button
               type="button"
               onClick={() => mudarPagina(pagina - 1)}
               disabled={pagina <= 1}
-              className="rounded-lg border-2 border-[#111111] px-3 py-2 disabled:opacity-40"
+              className="cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Anterior
             </button>
-            <span className="text-sm">
+            <span className="text-sm font-medium text-[#555555]">
               Página {pagina} de {totalPaginas}
             </span>
             <button
               type="button"
               onClick={() => mudarPagina(pagina + 1)}
               disabled={pagina >= totalPaginas}
-              className="rounded-lg border-2 border-[#111111] px-3 py-2 disabled:opacity-40"
+              className="cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Próxima
             </button>

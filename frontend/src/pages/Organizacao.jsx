@@ -1,13 +1,773 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import axios from "axios";
+import { createPortal } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
-import NotificationBell from "../components/NotificationBell";
+import {
+  ArrowLeft,
+  Calendar,
+  CalendarCheck,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
+import AppHeader from "../components/AppHeader";
+import Skeleton, { LoadingSpinner } from "../components/Skeleton";
+import { useNotifications } from "../contexts/NotificationContext";
 
 const API = import.meta.env.VITE_BACKEND_API;
+
+function SeletorEditavel({
+  id,
+  valor,
+  opcoes,
+  obterTexto,
+  placeholder,
+  ariaLabel,
+  desabilitado,
+  aoSelecionar,
+  aoAdicionar,
+  className = "relative min-w-[190px]",
+  compacto = false,
+}) {
+  const [editando, setEditando] = useState(false);
+  const [aberto, setAberto] = useState(false);
+  const [texto, setTexto] = useState("");
+  const [posicaoDropdown, setPosicaoDropdown] = useState(null);
+  const campoRef = useRef(null);
+  const selecionada = opcoes.find((opcao) => opcao._id === valor);
+
+  useEffect(() => {
+    if (!editando) {
+      setTexto(selecionada ? obterTexto(selecionada) : "");
+    }
+  }, [editando, selecionada, obterTexto]);
+
+  const opcoesFiltradas = opcoes.filter((opcao) =>
+    obterTexto(opcao).toLowerCase().includes(texto.trim().toLowerCase())
+  );
+
+  useEffect(() => {
+    if (!aberto) {
+      setPosicaoDropdown(null);
+      return undefined;
+    }
+
+    const atualizarPosicao = () => {
+      const campo = campoRef.current;
+      if (!campo) {
+        return;
+      }
+
+      const retangulo = campo.getBoundingClientRect();
+      const abaixo = window.innerHeight - retangulo.bottom - 8;
+      const acima = retangulo.top - 8;
+      const abrirAcima = abaixo < 180 && acima > abaixo;
+      const espacoDisponivel = abrirAcima ? acima : abaixo;
+      const largura = Math.min(retangulo.width, window.innerWidth - 16);
+      const esquerda = Math.max(
+        8,
+        Math.min(retangulo.left, window.innerWidth - largura - 8)
+      );
+
+      setPosicaoDropdown({
+        left: esquerda,
+        top: abrirAcima ? retangulo.top - 6 : retangulo.bottom + 6,
+        width: largura,
+        maxHeight: Math.max(100, Math.min(224, espacoDisponivel)),
+        transform: abrirAcima ? "translateY(-100%)" : undefined,
+      });
+    };
+
+    atualizarPosicao();
+    window.addEventListener("resize", atualizarPosicao);
+    window.addEventListener("scroll", atualizarPosicao, true);
+
+    return () => {
+      window.removeEventListener("resize", atualizarPosicao);
+      window.removeEventListener("scroll", atualizarPosicao, true);
+    };
+  }, [aberto]);
+
+  const encerrarEdicao = () => {
+    const encontrada = opcoes.find(
+      (opcao) =>
+        obterTexto(opcao).toLowerCase() === texto.trim().toLowerCase()
+    );
+    if (encontrada && encontrada._id !== valor) {
+      aoSelecionar(encontrada._id);
+    }
+    setEditando(false);
+    setAberto(false);
+  };
+
+  const selecionar = (opcao) => {
+    setTexto(obterTexto(opcao));
+    setEditando(false);
+    setAberto(false);
+    if (opcao._id !== valor) {
+      aoSelecionar(opcao._id);
+    }
+  };
+
+  useEffect(() => {
+    if (!aberto) {
+      return undefined;
+    }
+
+    const fecharAoClicarFora = (evento) => {
+      const lista = document.getElementById(`${id}-opcoes`);
+      if (
+        campoRef.current?.contains(evento.target) ||
+        lista?.contains(evento.target)
+      ) {
+        return;
+      }
+
+      const encontrada = opcoes.find(
+        (opcao) =>
+          obterTexto(opcao).toLowerCase() === texto.trim().toLowerCase()
+      );
+      if (encontrada && encontrada._id !== valor) {
+        aoSelecionar(encontrada._id);
+      }
+      setEditando(false);
+      setAberto(false);
+    };
+
+    document.addEventListener("mousedown", fecharAoClicarFora);
+    return () =>
+      document.removeEventListener("mousedown", fecharAoClicarFora);
+  }, [aberto, aoSelecionar, id, obterTexto, opcoes, texto, valor]);
+
+  return (
+    <div
+      ref={campoRef}
+      className={className}
+      onBlur={(evento) => {
+        if (!evento.currentTarget.contains(evento.relatedTarget)) {
+          encerrarEdicao();
+        }
+      }}
+    >
+      {editando ? (
+        <div className="relative rounded-[9px] border border-sky-600 bg-white shadow-sm focus-within:ring-2 focus-within:ring-sky-100">
+          <input
+            id={id}
+            autoFocus
+            value={texto}
+            placeholder={placeholder}
+            disabled={desabilitado}
+            aria-label={ariaLabel}
+            aria-expanded={aberto}
+            aria-controls={`${id}-opcoes`}
+            onFocus={() => setAberto(true)}
+            onChange={(evento) => {
+              setTexto(evento.target.value);
+              setAberto(true);
+            }}
+            onKeyDown={(evento) => {
+              if (evento.key === "Escape") {
+                setTexto(selecionada ? obterTexto(selecionada) : "");
+                setEditando(false);
+                setAberto(false);
+              }
+            }}
+            className={`w-full rounded-[9px] bg-transparent py-2 pl-3 pr-11 ${compacto ? "text-xs" : "text-sm"} font-medium outline-none disabled:cursor-not-allowed disabled:opacity-60`}
+          />
+          {aoAdicionar && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditando(false);
+                setAberto(false);
+                aoAdicionar();
+              }}
+              aria-label={`Adicionar ${ariaLabel.toLowerCase()}`}
+              title={`Adicionar ${ariaLabel.toLowerCase()}`}
+              className="absolute right-1 top-1 grid h-8 w-8 cursor-pointer place-items-center rounded-[7px] text-sky-600 transition-colors hover:bg-sky-50"
+            >
+              <Plus size={17} strokeWidth={2.5} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={desabilitado}
+          aria-label={`${ariaLabel}: ${selecionada ? obterTexto(selecionada) : placeholder}`}
+          onClick={() => {
+            setTexto("");
+            setEditando(true);
+            setAberto(true);
+          }}
+          className={`group flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] border border-transparent px-2 text-left ${compacto ? "text-xs" : "text-sm"} font-semibold text-[#111111] transition-colors hover:bg-gray-50 focus:border-sky-600 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60`}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            {selecionada && (selecionada.usuario || selecionada.avatarUrl) ? (
+              <AvatarMembro membro={selecionada} tamanho="h-7 w-7" />
+            ) : null}
+            <span className={selecionada ? "truncate" : "truncate text-[#999999]"}>
+              {selecionada ? obterTexto(selecionada) : placeholder}
+            </span>
+          </span>
+          <ChevronDown
+            size={15}
+            className="shrink-0 text-[#777777] transition-transform group-hover:text-sky-600"
+            aria-hidden="true"
+          />
+        </button>
+      )}
+      {aberto &&
+        posicaoDropdown &&
+        createPortal(
+          <div
+            id={`${id}-opcoes`}
+            role="listbox"
+            style={{
+              position: "fixed",
+              left: posicaoDropdown.left,
+              top: posicaoDropdown.top,
+              width: posicaoDropdown.width,
+              maxHeight: posicaoDropdown.maxHeight,
+              transform: posicaoDropdown.transform,
+              zIndex: 110,
+            }}
+            className="overflow-y-auto rounded-[10px] border border-gray-200 bg-white p-1.5 shadow-xl"
+          >
+            {opcoesFiltradas.length ? (
+              opcoesFiltradas.map((opcao) => (
+                <button
+                  key={opcao._id}
+                  type="button"
+                  role="option"
+                  aria-selected={opcao._id === valor}
+                  onMouseDown={(evento) => evento.preventDefault()}
+                  onClick={() => selecionar(opcao)}
+                  className={`flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-2 text-left ${compacto ? "text-xs" : "text-sm"} font-medium text-[#111111] transition-colors hover:bg-sky-50`}
+                >
+                  {opcao.usuario ? (
+                    <AvatarMembro membro={opcao} tamanho="h-7 w-7" />
+                  ) : null}
+                  <span className="truncate">{obterTexto(opcao)}</span>
+                </button>
+              ))
+            ) : (
+              <p className="px-2.5 py-2 text-xs font-medium text-[#777777]">
+                Nenhuma opção encontrada.
+              </p>
+            )}
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+}
+
+function AvatarMembro({ membro, tamanho = "h-11 w-11" }) {
+  const [urlFalhou, setUrlFalhou] = useState(null);
+  const nome =
+    membro?.usuario?.nome ||
+    membro?.nome ||
+    membro?.usuario?.email ||
+    membro?.email ||
+    "Usuário";
+  const avatarUrl =
+    membro?.usuario?.avatarUrl ||
+    membro?.usuario?.avatar?.avatarUrl ||
+    membro?.avatarUrl ||
+    membro?.avatar?.avatarUrl;
+  const iniciais = nome
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((parte) => parte[0])
+    .join("")
+    .toUpperCase();
+
+  return (
+    <span
+      className={`inline-grid ${tamanho} shrink-0 place-items-center overflow-hidden rounded-full bg-[#8eb9ff]/40 text-xs font-extrabold text-[#111111]`}
+      aria-hidden="true"
+    >
+      {avatarUrl && urlFalhou !== avatarUrl ? (
+        <img
+          src={avatarUrl}
+          alt=""
+          className="h-full w-full object-cover"
+          onError={() => setUrlFalhou(avatarUrl)}
+        />
+      ) : (
+        iniciais || "?"
+      )}
+    </span>
+  );
+}
+
+function SeletorCicloRodizio({ valor, aoAlterar }) {
+  const [aberto, setAberto] = useState(false);
+  const seletorRef = useRef(null);
+  const opcoes = [
+    { valor: "Diário", descricao: "A cada dia" },
+    { valor: "Semanal", descricao: "A cada semana" },
+    { valor: "Quinzenal", descricao: "A cada duas semanas" },
+    { valor: "Mensal", descricao: "A cada mês" },
+    { valor: "Anual", descricao: "A cada ano" },
+  ];
+
+  useEffect(() => {
+    if (!aberto) {
+      return undefined;
+    }
+
+    const fecharSeExterno = (evento) => {
+      if (!seletorRef.current?.contains(evento.target)) {
+        setAberto(false);
+      }
+    };
+    const fecharComEscape = (evento) => {
+      if (evento.key === "Escape") {
+        setAberto(false);
+      }
+    };
+
+    document.addEventListener("mousedown", fecharSeExterno);
+    document.addEventListener("keydown", fecharComEscape);
+    return () => {
+      document.removeEventListener("mousedown", fecharSeExterno);
+      document.removeEventListener("keydown", fecharComEscape);
+    };
+  }, [aberto]);
+
+  return (
+    <div
+      ref={seletorRef}
+      className="relative"
+      onBlur={(evento) => {
+        if (!evento.currentTarget.contains(evento.relatedTarget)) {
+          setAberto(false);
+        }
+      }}
+    >
+      <button
+        type="button"
+        id="ciclo-rodizio"
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-expanded={aberto}
+        aria-controls="opcoes-ciclo-rodizio"
+        onClick={() => setAberto((atual) => !atual)}
+        className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-[10px] border-[1.5px] border-gray-300 bg-white px-3.5 py-2.5 text-left shadow-sm outline-none transition-all hover:border-sky-300 focus:border-sky-600 focus:ring-2 focus:ring-sky-100"
+      >
+        <span className="flex items-center gap-3">
+          <span className="grid h-8 w-8 place-items-center rounded-lg bg-sky-50 text-sky-600">
+            <Calendar size={17} aria-hidden="true" />
+          </span>
+          <span className="text-sm font-semibold text-[#111111]">
+            {valor}
+          </span>
+        </span>
+        <ChevronDown
+          size={17}
+          aria-hidden="true"
+          className={`text-sky-600 transition-transform ${
+            aberto ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {aberto && (
+        <div
+          id="opcoes-ciclo-rodizio"
+          role="listbox"
+          aria-label="Tipo de rodízio"
+          className="absolute left-0 right-0 top-full z-[70] mt-2 overflow-hidden rounded-[12px] border border-gray-200 bg-white p-1.5 shadow-xl"
+        >
+          {opcoes.map((opcao) => (
+            <button
+              key={opcao.valor}
+              type="button"
+              role="option"
+              aria-selected={valor === opcao.valor}
+              onClick={() => {
+                aoAlterar(opcao.valor);
+                setAberto(false);
+              }}
+              className={`flex w-full cursor-pointer items-center justify-between rounded-[8px] px-3 py-2.5 text-left transition-colors ${
+                valor === opcao.valor
+                  ? "bg-sky-50 text-sky-700"
+                  : "text-[#111111] hover:bg-gray-50"
+              }`}
+            >
+              <span>
+                <span className="block text-sm font-semibold">
+                  {opcao.valor}
+                </span>
+                <span className="mt-0.5 block text-xs font-medium text-[#777777]">
+                  {opcao.descricao}
+                </span>
+              </span>
+              {valor === opcao.valor && (
+                <span className="h-2 w-2 rounded-full bg-sky-600" />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SeletorDataHora({ id, valor, aoAlterar, placeholder }) {
+  const [aberto, setAberto] = useState(false);
+  const [mesExibido, setMesExibido] = useState(new Date());
+  const [hora, setHora] = useState("00");
+  const [minuto, setMinuto] = useState("00");
+  const [posicao, setPosicao] = useState(null);
+  const seletorRef = useRef(null);
+  const painelRef = useRef(null);
+  const horaSelecionadaRef = useRef(null);
+  const minutoSelecionadoRef = useRef(null);
+  const [dataSelecionada, horarioSelecionado] = valor
+    ? valor.split("T")
+    : ["", ""];
+  const [anoSelecionado, mesSelecionado, diaSelecionado] =
+    dataSelecionada.split("-").map(Number);
+  const dataValida =
+    anoSelecionado && mesSelecionado && diaSelecionado
+      ? new Date(anoSelecionado, mesSelecionado - 1, diaSelecionado)
+      : null;
+  const diaAtual = new Date();
+  const dataFormatada = dataValida
+    ? `${String(diaSelecionado).padStart(2, "0")}/${String(
+        mesSelecionado
+      ).padStart(2, "0")}/${anoSelecionado}`
+    : "";
+  const horaFormatada = horarioSelecionado || `${hora}:${minuto}`;
+  const rotulo = dataValida
+    ? `${dataFormatada} · ${horaFormatada}`
+    : placeholder;
+  const primeiroDiaMes = new Date(
+    mesExibido.getFullYear(),
+    mesExibido.getMonth(),
+    1
+  );
+  const diasNoMes = new Date(
+    mesExibido.getFullYear(),
+    mesExibido.getMonth() + 1,
+    0
+  ).getDate();
+  const quantidadeDias = Math.ceil(
+    (primeiroDiaMes.getDay() + diasNoMes) / 7
+  ) * 7;
+  const diasCalendario = Array.from({ length: quantidadeDias }, (_, indice) =>
+    new Date(
+      mesExibido.getFullYear(),
+      mesExibido.getMonth(),
+      indice - primeiroDiaMes.getDay() + 1
+    )
+  );
+
+  const formatarDataLocal = (data) =>
+    `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(
+      2,
+      "0"
+    )}-${String(data.getDate()).padStart(2, "0")}`;
+
+  const abrirSeletor = () => {
+    const dataInicial = dataValida || new Date();
+    setMesExibido(
+      new Date(dataInicial.getFullYear(), dataInicial.getMonth(), 1)
+    );
+    if (horarioSelecionado) {
+      const [horaAtual, minutoAtual] = horarioSelecionado.split(":");
+      setHora(horaAtual);
+      setMinuto(minutoAtual);
+    } else {
+      setHora("00");
+      setMinuto("00");
+    }
+    setAberto(true);
+  };
+
+  useEffect(() => {
+    if (!aberto) {
+      setPosicao(null);
+      return undefined;
+    }
+
+    const atualizarPosicao = () => {
+      const campo = seletorRef.current;
+      if (!campo) {
+        return;
+      }
+
+      const retangulo = campo.getBoundingClientRect();
+      const largura = Math.min(500, window.innerWidth - 16);
+      const esquerda = Math.max(
+        8,
+        Math.min(retangulo.left, window.innerWidth - largura - 8)
+      );
+
+      setPosicao({
+        left: esquerda,
+        top: retangulo.bottom + 6,
+        width: largura,
+        maxHeight: Math.max(
+          120,
+          window.innerHeight - retangulo.bottom - 16
+        ),
+      });
+    };
+    const fecharSeExterno = (evento) => {
+      if (
+        !seletorRef.current?.contains(evento.target) &&
+        !painelRef.current?.contains(evento.target)
+      ) {
+        setAberto(false);
+      }
+    };
+    const fecharComEscape = (evento) => {
+      if (evento.key === "Escape") {
+        setAberto(false);
+      }
+    };
+
+    atualizarPosicao();
+    document.addEventListener("mousedown", fecharSeExterno);
+    document.addEventListener("keydown", fecharComEscape);
+    window.addEventListener("resize", atualizarPosicao);
+    window.addEventListener("scroll", atualizarPosicao, true);
+    return () => {
+      document.removeEventListener("mousedown", fecharSeExterno);
+      document.removeEventListener("keydown", fecharComEscape);
+      window.removeEventListener("resize", atualizarPosicao);
+      window.removeEventListener("scroll", atualizarPosicao, true);
+    };
+  }, [aberto]);
+
+  useEffect(() => {
+    if (aberto) {
+      horaSelecionadaRef.current?.scrollIntoView({ block: "center" });
+      minutoSelecionadoRef.current?.scrollIntoView({ block: "center" });
+    }
+  }, [aberto, hora, minuto]);
+
+  const selecionarData = (data) => {
+    aoAlterar(`${formatarDataLocal(data)}T${hora}:${minuto}`);
+  };
+
+  const selecionarHora = (novaHora) => {
+    setHora(novaHora);
+    if (dataValida) {
+      aoAlterar(`${dataSelecionada}T${novaHora}:${minuto}`);
+    }
+  };
+
+  const selecionarMinuto = (novoMinuto) => {
+    setMinuto(novoMinuto);
+    if (dataValida) {
+      aoAlterar(`${dataSelecionada}T${hora}:${novoMinuto}`);
+    }
+  };
+
+  return (
+    <div ref={seletorRef}>
+      <button
+        id={id}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={aberto}
+        aria-controls={`${id}-painel`}
+        aria-label={`${placeholder}: ${dataValida ? rotulo : "selecionar"}`}
+        onClick={() => (aberto ? setAberto(false) : abrirSeletor())}
+        className="flex min-h-[46px] w-full cursor-pointer items-center justify-between gap-3 rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-2.5 text-left text-sm font-medium text-[#111111] outline-none transition-colors hover:border-sky-300 focus:border-sky-600 focus:ring-2 focus:ring-sky-100"
+      >
+        <span className={dataValida ? "truncate" : "truncate text-[#8b8b8b]"}>
+          {rotulo}
+        </span>
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-sky-50 text-sky-600">
+          <Calendar size={16} aria-hidden="true" />
+        </span>
+      </button>
+
+      {aberto &&
+        posicao &&
+        createPortal(
+          <div
+            ref={painelRef}
+            id={`${id}-painel`}
+            role="dialog"
+            aria-label={`Selecionar ${placeholder.toLowerCase()}`}
+            style={{
+              position: "fixed",
+              left: posicao.left,
+              top: posicao.top,
+              width: posicao.width,
+              maxHeight: posicao.maxHeight,
+              zIndex: 120,
+            }}
+            className="grid gap-4 overflow-y-auto rounded-[14px] border border-gray-200 bg-white p-4 shadow-2xl sm:grid-cols-[minmax(0,1fr)_142px]"
+          >
+            <section aria-label="Calendário">
+              <div className="mb-3 flex items-center justify-between">
+                <button
+                  type="button"
+                  aria-label="Mês anterior"
+                  onClick={() =>
+                    setMesExibido(
+                      new Date(
+                        mesExibido.getFullYear(),
+                        mesExibido.getMonth() - 1,
+                        1
+                      )
+                    )
+                  }
+                  className="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-gray-600 transition-colors hover:bg-sky-50 hover:text-sky-700"
+                >
+                  <ChevronLeft size={17} aria-hidden="true" />
+                </button>
+                <p className="text-sm font-bold capitalize text-[#111111]">
+                  {mesExibido.toLocaleDateString("pt-BR", {
+                    month: "long",
+                    year: "numeric",
+                  })}
+                </p>
+                <button
+                  type="button"
+                  aria-label="Próximo mês"
+                  onClick={() =>
+                    setMesExibido(
+                      new Date(
+                        mesExibido.getFullYear(),
+                        mesExibido.getMonth() + 1,
+                        1
+                      )
+                    )
+                  }
+                  className="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-gray-600 transition-colors hover:bg-sky-50 hover:text-sky-700"
+                >
+                  <ChevronRight size={17} aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-7 text-center text-[11px] font-bold text-gray-500">
+                {["D", "S", "T", "Q", "Q", "S", "S"].map((dia, indice) => (
+                  <span key={`${dia}-${indice}`} className="py-1.5">
+                    {dia}
+                  </span>
+                ))}
+              </div>
+              <div className="grid grid-cols-7 gap-y-1">
+                {diasCalendario.map((dia) => {
+                  const dataDia = formatarDataLocal(dia);
+                  const selecionado = dataDia === dataSelecionada;
+                  const noMesAtual =
+                    dia.getMonth() === mesExibido.getMonth();
+                  const hoje = dataDia === formatarDataLocal(diaAtual);
+                  return (
+                    <button
+                      key={dataDia}
+                      type="button"
+                      aria-label={dia.toLocaleDateString("pt-BR", {
+                        dateStyle: "full",
+                      })}
+                      aria-pressed={selecionado}
+                      onClick={() => selecionarData(dia)}
+                      className={`mx-auto grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-xs font-medium transition-colors ${
+                        selecionado
+                          ? "bg-sky-600 font-bold text-white"
+                          : noMesAtual
+                          ? "text-[#111111] hover:bg-sky-50 hover:text-sky-700"
+                          : "text-gray-400 hover:bg-gray-100"
+                      } ${hoje && !selecionado ? "ring-1 ring-sky-300" : ""}`}
+                    >
+                      {dia.getDate()}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="border-t border-gray-100 pt-3 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0">
+              <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-gray-600">
+                <Clock3 size={15} className="text-sky-600" aria-hidden="true" />
+                Horário
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div
+                  aria-label="Horas"
+                  className="h-52 overflow-y-auto rounded-lg border border-gray-200 bg-gray-50 p-1"
+                >
+                  {Array.from({ length: 24 }, (_, indice) =>
+                    String(indice).padStart(2, "0")
+                  ).map((opcaoHora) => (
+                    <button
+                      key={opcaoHora}
+                      ref={
+                        hora === opcaoHora ? horaSelecionadaRef : undefined
+                      }
+                      type="button"
+                      aria-pressed={hora === opcaoHora}
+                      onClick={() => selecionarHora(opcaoHora)}
+                      className={`mb-1 h-8 w-full cursor-pointer rounded-md text-xs transition-colors last:mb-0 ${
+                        hora === opcaoHora
+                          ? "bg-sky-600 font-bold text-white"
+                          : "text-[#111111] hover:bg-sky-50"
+                      }`}
+                    >
+                      {opcaoHora}
+                    </button>
+                  ))}
+                </div>
+                <div
+                  aria-label="Minutos"
+                  className="h-52 overflow-y-auto rounded-lg border border-gray-200 bg-gray-50 p-1"
+                >
+                  {Array.from({ length: 60 }, (_, indice) =>
+                    String(indice).padStart(2, "0")
+                  ).map((opcaoMinuto) => (
+                    <button
+                      key={opcaoMinuto}
+                      ref={
+                        minuto === opcaoMinuto
+                          ? minutoSelecionadoRef
+                          : undefined
+                      }
+                      type="button"
+                      aria-pressed={minuto === opcaoMinuto}
+                      onClick={() => selecionarMinuto(opcaoMinuto)}
+                      className={`mb-1 h-8 w-full cursor-pointer rounded-md text-xs transition-colors last:mb-0 ${
+                        minuto === opcaoMinuto
+                          ? "bg-sky-600 font-bold text-white"
+                          : "text-[#111111] hover:bg-sky-50"
+                      }`}
+                    >
+                      {opcaoMinuto}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="mt-2 text-center text-xs font-semibold text-gray-500">
+                Hora · minuto
+              </p>
+            </section>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+}
 
 export default function Organizacao() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { adicionarToast } = useNotifications();
 
   const [organizacao, setOrganizacao] = useState(null);
   const [membros, setMembros] = useState([]);
@@ -146,28 +906,6 @@ export default function Organizacao() {
     }
   };
 
-  const obterIniciais = (nome = "") => {
-    const partes = nome
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean);
-
-    if (partes.length === 0) {
-      return "?";
-    }
-
-    if (partes.length === 1) {
-      return partes[0]
-        .substring(0, 2)
-        .toUpperCase();
-    }
-
-    return (
-      partes[0][0] +
-      partes[partes.length - 1][0]
-    ).toUpperCase();
-  };
-
   const handleLogout = async () => {
     if (saindo) {
       return;
@@ -235,8 +973,10 @@ export default function Organizacao() {
     }
   };
 
-  const carregarMembros = async () => {
-    setLoadingMembros(true);
+  const carregarMembros = async ({ silencioso = false } = {}) => {
+    if (!silencioso) {
+      setLoadingMembros(true);
+    }
     setErrorMembros("");
 
     try {
@@ -263,12 +1003,16 @@ export default function Organizacao() {
           "Não foi possível carregar os membros."
       );
     } finally {
-      setLoadingMembros(false);
+      if (!silencioso) {
+        setLoadingMembros(false);
+      }
     }
   };
 
-  const carregarFuncoes = async () => {
-    setLoadingFuncoes(true);
+  const carregarFuncoes = async ({ silencioso = false } = {}) => {
+    if (!silencioso) {
+      setLoadingFuncoes(true);
+    }
     setErrorFuncoes("");
 
     try {
@@ -295,12 +1039,16 @@ export default function Organizacao() {
           "Não foi possível carregar as funções."
       );
     } finally {
-      setLoadingFuncoes(false);
+      if (!silencioso) {
+        setLoadingFuncoes(false);
+      }
     }
   };
 
-  const carregarRodizios = async () => {
-    setLoadingRodizios(true);
+  const carregarRodizios = async ({ silencioso = false } = {}) => {
+    if (!silencioso) {
+      setLoadingRodizios(true);
+    }
     setErrorRodizios("");
 
     try {
@@ -327,12 +1075,16 @@ export default function Organizacao() {
           "Não foi possível carregar os rodízios."
       );
     } finally {
-      setLoadingRodizios(false);
+      if (!silencioso) {
+        setLoadingRodizios(false);
+      }
     }
   };
 
-  const carregarMinhaRotacaoAtual = async () => {
-    setLoadingMinhaRotacao(true);
+  const carregarMinhaRotacaoAtual = async ({ silencioso = false } = {}) => {
+    if (!silencioso) {
+      setLoadingMinhaRotacao(true);
+    }
     setErrorMinhaRotacao("");
 
     try {
@@ -359,7 +1111,9 @@ export default function Organizacao() {
           "Não foi possível consultar sua rotação atual."
       );
     } finally {
-      setLoadingMinhaRotacao(false);
+      if (!silencioso) {
+        setLoadingMinhaRotacao(false);
+      }
     }
   };
 
@@ -430,7 +1184,11 @@ export default function Organizacao() {
       });
       const rodizioAtualizado = response.data.rodizio;
 
-      setRodizioSelecionado(rodizioAtualizado);
+      setRodizioSelecionado((atual) =>
+        atual?._id === rodizioAtualizado._id
+          ? rodizioAtualizado
+          : atual
+      );
       setRodizios((atuais) =>
         atuais.map((rodizio) =>
           rodizio._id === rodizioAtualizado._id
@@ -438,7 +1196,8 @@ export default function Organizacao() {
             : rodizio
         )
       );
-      await carregarMinhaRotacaoAtual();
+      await carregarMinhaRotacaoAtual({ silencioso: true });
+      adicionarToast("Tabela do rodízio atualizada com sucesso.");
     } catch (error) {
       console.error(
         "Erro ao atualizar a tabela do rodízio:",
@@ -455,14 +1214,25 @@ export default function Organizacao() {
         error.response?.data?.mensagem ||
           "Não foi possível atualizar a tabela do rodízio."
       );
+      adicionarToast(
+        error.response?.data?.mensagem ||
+          "Não foi possível atualizar a tabela do rodízio.",
+        "erro"
+      );
     } finally {
       setAlterandoAtribuicoes(false);
     }
   };
 
-  const adicionarLinhaAtribuicao = () => {
+  const adicionarLinhaAtribuicao = (
+    rodizioId = rodizioSelecionado?._id
+  ) => {
+    if (!rodizioId) {
+      return;
+    }
+
     salvarAtribuicoes(
-      rodizioSelecionado._id,
+      rodizioId,
       "post",
       "",
       {}
@@ -472,19 +1242,31 @@ export default function Organizacao() {
   const atualizarCelulaAtribuicao = (
     atribuicaoId,
     campo,
-    valor
+    valor,
+    rodizioId = rodizioSelecionado?._id
   ) => {
+    if (!rodizioId) {
+      return;
+    }
+
     salvarAtribuicoes(
-      rodizioSelecionado._id,
+      rodizioId,
       "patch",
       `/${atribuicaoId}`,
       { [campo]: valor || null }
     );
   };
 
-  const removerLinhaAtribuicao = (atribuicaoId) => {
+  const removerLinhaAtribuicao = (
+    atribuicaoId,
+    rodizioId = rodizioSelecionado?._id
+  ) => {
+    if (!rodizioId) {
+      return;
+    }
+
     salvarAtribuicoes(
-      rodizioSelecionado._id,
+      rodizioId,
       "delete",
       `/${atribuicaoId}`
     );
@@ -537,10 +1319,11 @@ export default function Organizacao() {
             : rodizio
         )
       );
-      setRodizioSelecionado(null);
       setErrorAtribuicoes("");
       setErrorDetalhesRodizio("");
-      await carregarMinhaRotacaoAtual();
+      await carregarMinhaRotacaoAtual({ silencioso: true });
+      setRodizioSelecionado(null);
+      adicionarToast("Rodízio atualizado com sucesso.");
     } catch (error) {
       console.error(
         "Erro ao atualizar os dados do rodízio:",
@@ -592,8 +1375,9 @@ export default function Organizacao() {
           ? rodizioAtualizado
           : atual
       );
+      await carregarMinhaRotacaoAtual({ silencioso: true });
       setRodizioParaRotacionar(null);
-      await carregarMinhaRotacaoAtual();
+      adicionarToast("Rodízio rotacionado com sucesso.");
     } catch (error) {
       console.error(
         "Erro ao rotacionar rodízio:",
@@ -636,8 +1420,9 @@ export default function Organizacao() {
       setRodizioSelecionado((atual) =>
         atual?._id === rodizioId ? null : atual
       );
+      await carregarMinhaRotacaoAtual({ silencioso: true });
       setRodizioParaExcluir(null);
-      await carregarMinhaRotacaoAtual();
+      adicionarToast("Rodízio excluído com sucesso.");
     } catch (error) {
       console.error("Erro ao excluir rodízio:", error);
 
@@ -747,9 +1532,67 @@ export default function Organizacao() {
       ["Administrador", "Moderador"].includes(membro.perfil)
     );
   });
+  const obterIdUsuario = (valor) =>
+    String(valor?._id || valor?.id || valor || "");
+  const membroEhUsuarioAtual = (membro) => {
+    const idUsuarioAtual = obterIdUsuario(usuario);
+    const idUsuarioMembro = obterIdUsuario(membro.usuario);
+    if (
+      idUsuarioAtual &&
+      idUsuarioMembro &&
+      idUsuarioAtual === idUsuarioMembro
+    ) {
+      return true;
+    }
 
-  const formatarPeriodo = (inicio, fim) => {
-    return `${formatarData(inicio)} → ${formatarData(fim)}`;
+    const emailAtual = usuario?.email?.trim().toLowerCase();
+    const emailMembro = (
+      membro.usuario?.email ||
+      membro.email ||
+      ""
+    )
+      .trim()
+      .toLowerCase();
+    return Boolean(emailAtual && emailMembro && emailAtual === emailMembro);
+  };
+  const perfilUsuarioAtual = membros.find(membroEhUsuarioAtual)?.perfil;
+  const usuarioPodeGerenciarMembros = [
+    "Administrador",
+    "Moderador",
+  ].includes(perfilUsuarioAtual);
+  const podeEditarMembro = (membro) => {
+    if (!usuarioPodeGerenciarMembros) {
+      return false;
+    }
+
+    if (
+      membroEhUsuarioAtual(membro) ||
+      (perfilUsuarioAtual === "Moderador" &&
+        membro.perfil === "Administrador")
+    ) {
+      return false;
+    }
+
+    return true;
+  };
+  const podeExcluirMembro = (membro) =>
+    usuarioPodeGerenciarMembros &&
+    !membroEhUsuarioAtual(membro) &&
+    !(
+      perfilUsuarioAtual === "Moderador" &&
+      membro.perfil === "Administrador"
+    );
+
+  const obterEstiloCiclo = (ciclo = "Mensal") => {
+    const mapa = {
+      Diário: "bg-[#ff6b5f]/20 text-[#b9362d]",
+      Semanal: "bg-[#ffd84d]/40 text-[#111111]",
+      Quinzenal: "bg-[#c7a4f5]/35 text-[#111111]",
+      Mensal: "bg-[#8eb9ff]/35 text-[#111111]",
+      Anual: "bg-[#b7dc58]/35 text-[#4d7c0f]",
+    };
+
+    return mapa[ciclo] || "bg-gray-100 text-[#111111]";
   };
 
   const abrirModalAgendarRodizio = () => {
@@ -812,13 +1655,13 @@ export default function Organizacao() {
         getConfig()
       );
 
+      await carregarRodizios({ silencioso: true });
+      await carregarMinhaRotacaoAtual({ silencioso: true });
       setModalAgendarRodizioAberto(false);
       setCicloRodizio("Mensal");
       setDataInicioRodizio("");
       setDataFimRodizio("");
-
-      await carregarRodizios();
-      await carregarMinhaRotacaoAtual();
+      adicionarToast("Rodízio criado com sucesso.");
     } catch (error) {
       console.error(
         "Erro ao agendar rodízio:",
@@ -881,8 +1724,11 @@ export default function Organizacao() {
         getConfig()
       );
 
-      fecharModalAdicionarFuncao();
-      await carregarFuncoes();
+      await carregarFuncoes({ silencioso: true });
+      setModalAdicionarFuncaoAberto(false);
+      setNomeFuncao("");
+      setDescricaoFuncao("");
+      adicionarToast("Função adicionada com sucesso.");
     } catch (error) {
       console.error(
         "Erro ao adicionar função:",
@@ -898,6 +1744,10 @@ export default function Organizacao() {
       setErrorFuncoes(
         error.response?.data?.mensagem ||
           "Não foi possível cadastrar a função."
+      );
+      adicionarToast(
+        error.response?.data?.mensagem || "Não foi possível cadastrar a função.",
+        "erro"
       );
     } finally {
       setAdicionandoFuncao(false);
@@ -949,8 +1799,12 @@ export default function Organizacao() {
         getConfig()
       );
 
-      fecharModalEditarFuncao();
-      await carregarFuncoes();
+      await carregarFuncoes({ silencioso: true });
+      setModalEditarFuncaoAberto(false);
+      setFuncaoSelecionada(null);
+      setNomeFuncao("");
+      setDescricaoFuncao("");
+      adicionarToast("Função atualizada com sucesso.");
     } catch (error) {
       console.error("Erro ao editar função:", error);
 
@@ -963,6 +1817,10 @@ export default function Organizacao() {
       setErrorFuncoes(
         error.response?.data?.mensagem ||
           "Não foi possível editar a função."
+      );
+      adicionarToast(
+        error.response?.data?.mensagem || "Não foi possível editar a função.",
+        "erro"
       );
     } finally {
       setEditandoFuncao(false);
@@ -988,8 +1846,9 @@ export default function Organizacao() {
         getConfig()
       );
 
+      await carregarFuncoes({ silencioso: true });
       setFuncaoParaExcluir(null);
-      await carregarFuncoes();
+      adicionarToast("Função excluída com sucesso.");
     } catch (error) {
       console.error("Erro ao excluir função:", error);
 
@@ -1002,6 +1861,10 @@ export default function Organizacao() {
       setErrorFuncoes(
         error.response?.data?.mensagem ||
           "Não foi possível excluir a função."
+      );
+      adicionarToast(
+        error.response?.data?.mensagem || "Não foi possível excluir a função.",
+        "erro"
       );
     } finally {
       setExcluindoFuncao(false);
@@ -1048,8 +1911,11 @@ export default function Organizacao() {
         getConfig()
       );
 
-      fecharModalAdicionar();
-      await carregarMembros();
+      await carregarMembros({ silencioso: true });
+      setModalAdicionarAberto(false);
+      setEmailMembro("");
+      setPerfilMembro("Membro");
+      adicionarToast("Membro adicionado com sucesso.");
     } catch (error) {
       console.error(
         "Erro ao adicionar membro:",
@@ -1065,6 +1931,10 @@ export default function Organizacao() {
       setErrorMembros(
         error.response?.data?.mensagem ||
           "Não foi possível adicionar o membro."
+      );
+      adicionarToast(
+        error.response?.data?.mensagem || "Não foi possível adicionar o membro.",
+        "erro"
       );
     } finally {
       setAdicionandoMembro(false);
@@ -1121,8 +1991,11 @@ export default function Organizacao() {
         getConfig()
       );
 
-      fecharModalEditar();
-      await carregarMembros();
+      await carregarMembros({ silencioso: true });
+      setModalEditarAberto(false);
+      setMembroSelecionado(null);
+      setPerfilEditado("");
+      adicionarToast("Perfil do membro atualizado com sucesso.");
     } catch (error) {
       console.error(
         "Erro ao editar membro:",
@@ -1138,6 +2011,10 @@ export default function Organizacao() {
       setErrorMembros(
         error.response?.data?.mensagem ||
           "Não foi possível editar o membro."
+      );
+      adicionarToast(
+        error.response?.data?.mensagem || "Não foi possível editar o membro.",
+        "erro"
       );
     } finally {
       setEditandoMembro(false);
@@ -1163,9 +2040,9 @@ export default function Organizacao() {
         getConfig()
       );
 
+      await carregarMembros({ silencioso: true });
       setMembroParaExcluir(null);
-
-      await carregarMembros();
+      adicionarToast("Membro removido com sucesso.");
     } catch (error) {
       console.error(
         "Erro ao remover membro:",
@@ -1182,6 +2059,10 @@ export default function Organizacao() {
         error.response?.data?.mensagem ||
           "Não foi possível remover o membro."
       );
+      adicionarToast(
+        error.response?.data?.mensagem || "Não foi possível remover o membro.",
+        "erro"
+      );
     } finally {
       setExcluindoMembro(false);
     }
@@ -1190,186 +2071,54 @@ export default function Organizacao() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-white text-[#111111]">
-        <header className="sticky top-0 z-30 border-b-2 border-[#111111] bg-white/95 backdrop-blur-[10px]">
-          <div className="mx-auto flex h-[74px] w-[min(1160px,calc(100%-40px))] items-center justify-between gap-5">
-            <button
-              type="button"
-              onClick={() => navigate("/main")}
-              className="flex cursor-pointer items-center gap-[10px] border-0 bg-transparent p-0 font-['Space_Grotesk',Arial,sans-serif] text-[18px] font-bold tracking-[-0.04em] text-[#111111]"
-            >
-              <span className="relative grid h-[30px] w-[30px] place-items-center overflow-hidden rounded-lg border-2 border-[#111111] before:absolute before:left-[5px] before:top-[5px] before:h-[7px] before:w-[7px] before:rounded-full before:bg-[#ff6b5f] after:absolute after:bottom-[5px] after:right-[5px] after:h-[7px] after:w-[7px] after:rounded-full after:bg-[#b7dc58]" />
+      <div className="min-h-screen bg-white font-['DM_Sans',Arial,sans-serif] text-[#111111] text-base leading-[1.5]">
+        <AppHeader
+          usuario={usuario}
+          saindo={saindo}
+          onLogout={handleLogout}
+        />
 
-              <span>Job Rotation</span>
-            </button>
-
-            <div className="flex items-center gap-3">
-              <NotificationBell />
-              <div className="hidden text-right sm:block">
-                <p className="text-xs font-bold text-[#111111]">
-                  {usuario?.nome || "Usuário"}
-                </p>
-
-                <p className="text-[11px] text-[#686864]">
-                  Minha conta
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => navigate('/perfil')}
-                className="grid h-[42px] w-[42px] cursor-pointer place-items-center overflow-hidden rounded-full border-2 border-[#111111] bg-[#ffd84d] font-['Space_Grotesk',Arial,sans-serif] text-sm font-bold transition-transform duration-200 hover:-translate-y-1 hover:shadow-[3px_3px_0_#111111]"
-                title={usuario?.nome ? `Perfil de ${usuario.nome}` : "Meu perfil"}
-              >
-                {usuario?.avatarUrl ? (
-                  <img
-                    src={usuario.avatarUrl}
-                    alt={usuario?.nome || "Foto de perfil"}
-                    className="h-full w-full rounded-full object-cover"
-                  />
-                ) : (
-                  obterIniciais(usuario?.nome)
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleLogout}
-                disabled={saindo}
-                title="Sair"
-                className="flex h-[42px] cursor-pointer items-center gap-2 rounded-[9px] bg-white px-3 font-bold text-[#b9362d] transition-all duration-200 hover:-translate-y-1 hover:bg-[#fff1ef] hover:shadow-[3px_3px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="h-5 w-5"
-                >
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                  <path d="M16 17l5-5-5-5" />
-                  <path d="M21 12H9" />
-                </svg>
-
-                <span className="hidden sm:inline">
-                  {saindo ? "Saindo..." : "Sair"}
-                </span>
-              </button>
+        <main className="mx-auto flex min-h-[calc(100vh-74px)] w-[min(1160px,calc(100%-40px))] items-center justify-center max-[620px]:w-[min(calc(100%-28px),1160px)]">
+          <div
+            className="w-full space-y-6"
+            role="status"
+            aria-label="Carregando organização"
+          >
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-14 w-2/3" />
+            <Skeleton className="h-5 w-1/2" />
+            <div className="mt-10 space-y-3">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-20 w-full rounded-[14px]" />
+              <Skeleton className="h-20 w-full rounded-[14px]" />
             </div>
           </div>
-        </header>
-
-        <main className="mx-auto flex min-h-[calc(100vh-74px)] w-[min(1160px,calc(100%-40px))] items-center justify-center">
-          <p className="font-semibold text-[#686864]">
-            Carregando organização...
-          </p>
         </main>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-white text-[#111111]">
-      <header className="sticky top-0 z-30 border-b-2 border-[#111111] bg-white/95 backdrop-blur-[10px]">
-        <div className="mx-auto flex h-[74px] w-[min(1160px,calc(100%-40px))] items-center justify-between gap-5">
-          <button
-            type="button"
-            onClick={() => navigate("/main")}
-            className="flex cursor-pointer items-center gap-[10px] border-0 bg-transparent p-0 font-['Space_Grotesk',Arial,sans-serif] text-[18px] font-bold tracking-[-0.04em] text-[#111111]"
-          >
-            <span className="relative grid h-[30px] w-[30px] place-items-center overflow-hidden rounded-lg border-2 border-[#111111] before:absolute before:left-[5px] before:top-[5px] before:h-[7px] before:w-[7px] before:rounded-full before:bg-[#ff6b5f] after:absolute after:bottom-[5px] after:right-[5px] after:h-[7px] after:w-[7px] after:rounded-full after:bg-[#b7dc58]" />
+    <div className="min-h-screen bg-white font-['DM_Sans',Arial,sans-serif] text-[#111111] text-base leading-[1.5]">
+      <AppHeader
+        usuario={usuario}
+        saindo={saindo}
+        onLogout={handleLogout}
+      />
 
-            <span>Job Rotation</span>
-          </button>
-
-          <div className="flex items-center gap-3">
-            <NotificationBell />
-            <div className="hidden text-right sm:block">
-              <p className="text-xs font-bold text-[#111111]">
-                {usuario?.nome || "Usuário"}
-              </p>
-
-              <p className="text-[11px] text-[#686864]">
-                Minha conta
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => navigate('/perfil')}
-              className="grid h-[42px] w-[42px] cursor-pointer place-items-center overflow-hidden rounded-full border-2 border-[#111111] bg-[#ffd84d] font-['Space_Grotesk',Arial,sans-serif] text-sm font-bold transition-transform duration-200 hover:-translate-y-1 hover:shadow-[3px_3px_0_#111111]"
-              title={usuario?.nome ? `Perfil de ${usuario.nome}` : "Meu perfil"}
-            >
-              {usuario?.avatarUrl ? (
-                <img
-                  src={usuario.avatarUrl}
-                  alt={usuario?.nome || "Foto de perfil"}
-                  className="h-full w-full rounded-full object-cover"
-                />
-              ) : (
-                obterIniciais(usuario?.nome)
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              disabled={saindo}
-              title="Sair"
-              className="flex h-[42px] cursor-pointer items-center gap-2 rounded-[9px] bg-white px-3 font-bold text-[#b9362d] transition-all duration-200 hover:-translate-y-1 hover:bg-[#fff1ef] hover:shadow-[3px_3px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-5 w-5"
-              >
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <path d="M16 17l5-5-5-5" />
-                <path d="M21 12H9" />
-              </svg>
-
-              <span className="hidden sm:inline">
-                {saindo ? "Saindo..." : "Sair"}
-              </span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto w-[min(1160px,calc(100%-40px))] py-10 sm:py-14">
+      <main className="mx-auto w-[min(1160px,calc(100%-40px))] py-10 sm:py-14 max-[620px]:w-[min(calc(100%-28px),1160px)]">
         <button
           type="button"
           onClick={() => navigate("/main")}
-          className="mb-8 inline-flex cursor-pointer items-center gap-2 rounded-[9px] border-2 border-[#111111] bg-white px-3 py-2 text-sm font-bold transition-all duration-200 hover:-translate-y-1 hover:shadow-[3px_3px_0_#111111]"
+          className="mb-8 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[9px] bg-white text-[#111111] transition-colors hover:bg-gray-100"
           aria-label="Voltar para minhas organizações"
+          title="Voltar"
         >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="h-5 w-5"
-          >
-            <path d="M19 12H5" />
-            <path d="M12 19l-7-7 7-7" />
-          </svg>
-
-          <span>Voltar</span>
+          <ArrowLeft size={20} strokeWidth={2.2} aria-hidden="true" />
         </button>
 
         {errorMsg ? (
-          <div className="rounded-[18px] border-2 border-[#ff6b5f] bg-[#fff1ef] p-6">
+          <div className="rounded-[18px] border-[1.5px] border-[#ff6b5f]/60 bg-[#fff1ef] p-6">
             <p className="font-semibold text-[#b9362d]">
               {errorMsg}
             </p>
@@ -1377,30 +2126,29 @@ export default function Organizacao() {
         ) : (
           <>
             <section className="mb-10">
-              <div className="mb-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em]">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#ff6b5f]" />
+              <div className="mb-4 text-xs font-extrabold uppercase tracking-[0.12em]">
                 Organização
               </div>
 
-              <h1 className="font-['Space_Grotesk',Arial,sans-serif] text-[clamp(42px,7vw,72px)] font-bold leading-[0.95] tracking-[-0.055em]">
+              <h1 className="text-[clamp(38px,6vw,64px)] font-bold leading-[0.98] tracking-[-0.055em]">
                 {organizacao?.nome}
               </h1>
 
-              <p className="mt-5 max-w-[600px] text-[17px] leading-relaxed text-[#686864]">
+              <p className="mt-4 max-w-[600px] text-[17px] font-medium leading-relaxed text-[#3f3f3c]">
                 Gerencie as pessoas, funções e rodízios da sua organização.
               </p>
             </section>
 
             <section>
-              <div className="border-b-2 border-[#111111]">
-                <div className="flex gap-1 overflow-x-auto">
+              <div className="border-b border-[#deded9]">
+                <div className="flex gap-2 overflow-x-auto">
                   <button
                     type="button"
                     onClick={() => setAbaAtiva("membros")}
-                    className={`min-w-[110px] cursor-pointer px-5 py-4 text-sm font-bold transition-colors ${
+                    className={`inline-flex min-w-[110px] cursor-pointer items-center justify-center px-5 py-3.5 text-sm font-bold transition-colors ${
                       abaAtiva === "membros"
-                        ? "border-b-4 border-[#ff6b5f] text-[#111111]"
-                        : "text-[#686864] hover:text-[#111111]"
+                        ? "border-b-2 border-[#ff6b5f] text-[#111111]"
+                        : "text-[#555555] hover:bg-gray-50 hover:text-[#111111]"
                     }`}
                   >
                     Membros
@@ -1409,10 +2157,10 @@ export default function Organizacao() {
                   <button
                     type="button"
                     onClick={() => setAbaAtiva("funcoes")}
-                    className={`min-w-[110px] cursor-pointer px-5 py-4 text-sm font-bold transition-colors ${
+                    className={`inline-flex min-w-[110px] cursor-pointer items-center justify-center px-5 py-3.5 text-sm font-bold transition-colors ${
                       abaAtiva === "funcoes"
-                        ? "border-b-4 border-[#b7dc58] text-[#111111]"
-                        : "text-[#686864] hover:text-[#111111]"
+                        ? "border-b-2 border-[#b7dc58] text-[#111111]"
+                        : "text-[#555555] hover:bg-gray-50 hover:text-[#111111]"
                     }`}
                   >
                     Funções
@@ -1421,10 +2169,10 @@ export default function Organizacao() {
                   <button
                     type="button"
                     onClick={() => setAbaAtiva("rodizios")}
-                    className={`min-w-[110px] cursor-pointer px-5 py-4 text-sm font-bold transition-colors ${
+                    className={`inline-flex min-w-[110px] cursor-pointer items-center justify-center px-5 py-3.5 text-sm font-bold transition-colors ${
                       abaAtiva === "rodizios"
-                        ? "border-b-4 border-[#8eb9ff] text-[#111111]"
-                        : "text-[#686864] hover:text-[#111111]"
+                        ? "border-b-2 border-[#8eb9ff] text-[#111111]"
+                        : "text-[#555555] hover:bg-gray-50 hover:text-[#111111]"
                     }`}
                   >
                     Rodízios
@@ -1437,112 +2185,146 @@ export default function Organizacao() {
                   <section>
                     <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <h2 className="font-['Space_Grotesk',Arial,sans-serif] text-3xl font-bold tracking-[-0.04em]">
+                        <h2 className="text-3xl font-bold tracking-[-0.04em]">
                           Membros
                         </h2>
 
-                        <p className="mt-2 text-sm text-[#686864]">
+                        <p className="mt-1.5 text-sm font-medium text-[#555555]">
                           Pessoas que fazem parte desta organização.
                         </p>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={abrirModalAdicionar}
-                        className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[9px] border-2 border-[#111111] bg-[#111111] px-4 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111]"
-                      >
-                        + Adicionar membro
-                      </button>
-                    </div>
-
-                    {errorMembros && (
-                      <div className="mb-5 rounded-[12px] border-2 border-[#ff6b5f] bg-[#fff1ef] px-4 py-3 text-sm font-medium text-[#b9362d]">
-                        {errorMembros}
-                      </div>
-                    )}
-
-                    {loadingMembros ? (
-                      <div className="rounded-[18px] border-2 border-[#111111] bg-[#f8f7f4] p-8 text-center">
-                        <p className="font-semibold text-[#686864]">
-                          Carregando membros...
-                        </p>
-                      </div>
-                    ) : membros.length === 0 ? (
-                      <div className="rounded-[18px] border-2 border-[#111111] bg-[#f8f7f4] p-8 sm:p-10">
-                        <div className="grid h-12 w-12 place-items-center rounded-xl border-2 border-[#111111] bg-[#b7dc58] text-xl font-bold">
-                          +
-                        </div>
-
-                        <h3 className="mt-5 font-['Space_Grotesk',Arial,sans-serif] text-2xl font-bold tracking-[-0.04em]">
-                          Nenhum membro
-                        </h3>
-
-                        <p className="mt-2 max-w-[500px] text-sm leading-relaxed text-[#686864]">
-                          Ainda não há membros cadastrados nesta organização.
-                        </p>
-
+                      {usuarioPodeGerenciarMembros && (
                         <button
                           type="button"
                           onClick={abrirModalAdicionar}
-                          className="mt-6 min-h-11 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#111111] px-4 text-sm font-bold text-white transition-all hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111]"
+                          className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-[9px] bg-sky-600 px-4 text-sm font-bold text-white transition-colors hover:bg-sky-700"
                         >
                           + Adicionar membro
                         </button>
+                      )}
+                    </div>
+
+                    {errorMembros && (
+                      <p role="alert" className="mb-4 text-sm font-medium text-[#b9362d]">
+                        {errorMembros}
+                      </p>
+                    )}
+
+                    {loadingMembros ? (
+                      <div className="space-y-3" role="status" aria-label="Carregando membros">
+                        {[0, 1, 2].map((item) => (
+                          <div key={item} className="flex items-center gap-4 rounded-[14px] border border-gray-200 p-4">
+                            <Skeleton className="h-11 w-11 rounded-full" />
+                            <div className="flex-1">
+                              <Skeleton className="h-4 w-1/3" />
+                              <Skeleton className="mt-2 h-3 w-1/2" />
+                            </div>
+                            <Skeleton className="h-8 w-20" />
+                          </div>
+                        ))}
+                      </div>
+                    ) : membros.length === 0 ? (
+                      <div className="rounded-[18px] border-[1.5px] border-gray-300 bg-gray-50/70 p-8 sm:p-10">
+                        <div className="grid h-12 w-12 place-items-center rounded-full bg-[#b7dc58] text-xl font-bold text-[#111111]">
+                          +
+                        </div>
+
+                        <h3 className="mt-5 text-2xl font-bold tracking-[-0.04em]">
+                          Nenhum membro
+                        </h3>
+
+                        <p className="mt-2 max-w-[500px] text-sm font-medium leading-relaxed text-[#555555]">
+                          Ainda não há membros cadastrados nesta organização.
+                        </p>
+
+                        {usuarioPodeGerenciarMembros && (
+                          <button
+                            type="button"
+                            onClick={abrirModalAdicionar}
+                            className="mt-6 min-h-10 cursor-pointer rounded-[9px] bg-sky-600 px-4 text-sm font-bold text-white transition-colors hover:bg-sky-700"
+                          >
+                            + Adicionar membro
+                          </button>
+                        )}
                       </div>
                     ) : (
-                      <div className="overflow-hidden rounded-[18px] border-2 border-[#111111]">
-                        <div className="hidden grid-cols-[1fr_180px_180px] border-b-2 border-[#111111] bg-[#f8f7f4] px-5 py-4 text-xs font-bold uppercase tracking-[0.08em] sm:grid">
+                      <div className="overflow-hidden rounded-[18px] border-[1.5px] border-gray-300 bg-white">
+                        <div
+                          className={`hidden border-b border-[#deded9] bg-gray-50 px-5 py-3.5 text-xs font-bold uppercase tracking-[0.08em] text-[#555555] sm:grid ${
+                            usuarioPodeGerenciarMembros
+                              ? "grid-cols-[minmax(0,1fr)_160px_120px]"
+                              : "grid-cols-[minmax(0,1fr)_160px]"
+                          }`}
+                        >
                           <span>Membro</span>
                           <span>Perfil</span>
-                          <span>Ações</span>
+                          {usuarioPodeGerenciarMembros && <span>Ações</span>}
                         </div>
 
                         {membros.map((membro) => (
                           <div
                             key={membro._id}
-                            className="grid gap-4 border-b border-[#deded9] px-5 py-5 last:border-b-0 sm:grid-cols-[1fr_180px_180px] sm:items-center"
+                            className={`grid gap-4 border-b border-[#deded9] px-5 py-4 transition-colors last:border-b-0 hover:bg-gray-50/50 sm:items-center ${
+                              usuarioPodeGerenciarMembros
+                                ? "sm:grid-cols-[minmax(0,1fr)_160px_120px]"
+                                : "sm:grid-cols-[minmax(0,1fr)_160px]"
+                            }`}
                           >
-                            <div>
-                              <p className="font-bold">
-                                {membro.usuario?.nome ||
-                                  membro.nome ||
-                                  "Usuário"}
-                              </p>
+                            <div className="flex min-w-0 items-center gap-3">
+                              <AvatarMembro membro={membro} />
+                              <div className="min-w-0">
+                                <p className="truncate font-bold text-[#111111]">
+                                  {membro.usuario?.nome ||
+                                    membro.nome ||
+                                    "Usuário"}
+                                </p>
 
-                              <p className="mt-1 text-sm text-[#686864]">
-                                {membro.usuario?.email ||
-                                  membro.email ||
-                                  "Email não informado"}
-                              </p>
+                                <p className="mt-0.5 truncate text-sm font-medium text-[#555555]">
+                                  {membro.usuario?.email ||
+                                    membro.email ||
+                                    "Email não informado"}
+                                </p>
+                              </div>
                             </div>
 
                             <div>
-                              <span className="inline-flex rounded-full border border-[#111111] bg-[#f8f7f4] px-3 py-1 text-xs font-bold">
+                              <span className="inline-flex rounded-full bg-gray-100 px-3 py-1 text-xs font-bold text-[#111111]">
                                 {membro.perfil || "Membro"}
                               </span>
                             </div>
 
-                            <div className="flex gap-4">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  abrirModalEditar(membro)
-                                }
-                                className="cursor-pointer text-sm font-bold underline underline-offset-4 hover:no-underline"
-                              >
-                                Editar
-                              </button>
+                            {usuarioPodeGerenciarMembros && (
+                              <div className="flex gap-2">
+                                {podeEditarMembro(membro) && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      abrirModalEditar(membro)
+                                    }
+                                    aria-label="Editar membro"
+                                    title="Editar"
+                                    className="grid h-9 w-9 cursor-pointer place-items-center rounded-[9px] bg-sky-50 text-sky-600 transition-colors hover:bg-sky-100"
+                                  >
+                                    <Pencil size={16} strokeWidth={2.2} aria-hidden="true" />
+                                  </button>
+                                )}
 
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleRemoverMembro(membro)
-                                }
-                                className="cursor-pointer text-sm font-bold text-[#b9362d] underline underline-offset-4 hover:no-underline"
-                              >
-                                Remover
-                              </button>
-                            </div>
+                                {podeExcluirMembro(membro) && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleRemoverMembro(membro)
+                                    }
+                                    aria-label="Remover membro"
+                                    title="Remover"
+                                    className="grid h-9 w-9 cursor-pointer place-items-center rounded-[9px] bg-[#fff1ef] text-[#b9362d] transition-colors hover:bg-[#ffe4e1]"
+                                  >
+                                    <Trash2 size={16} strokeWidth={2.2} aria-hidden="true" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -1554,108 +2336,108 @@ export default function Organizacao() {
                   <section>
                     <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <h2 className="font-['Space_Grotesk',Arial,sans-serif] text-3xl font-bold tracking-[-0.04em]">
+                        <h2 className="text-3xl font-bold tracking-[-0.04em]">
                           Funções
                         </h2>
 
-                        <p className="mt-2 text-sm text-[#686864]">
+                        <p className="mt-1.5 text-sm font-medium text-[#555555]">
                           Funções disponíveis dentro da organização.
                         </p>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={abrirModalAdicionarFuncao}
-                        className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[9px] border-2 border-[#111111] bg-[#111111] px-4 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111]"
-                      >
-                        + Adicionar função
-                      </button>
-                    </div>
-
-                    {errorFuncoes && (
-                      <div className="mb-5 rounded-[12px] border-2 border-[#ff6b5f] bg-[#fff1ef] px-4 py-3 text-sm font-medium text-[#b9362d]">
-                        {errorFuncoes}
-                      </div>
-                    )}
-
-                    {loadingFuncoes ? (
-                      <div className="rounded-[18px] border-2 border-[#111111] bg-[#f8f7f4] p-8 text-center">
-                        <p className="font-semibold text-[#686864]">
-                          Carregando funções...
-                        </p>
-                      </div>
-                    ) : funcoes.length === 0 ? (
-                      <div className="rounded-[18px] border-2 border-[#111111] bg-[#f8f7f4] p-8 sm:p-10">
-                        <div className="grid h-12 w-12 place-items-center rounded-xl border-2 border-[#111111] bg-[#b7dc58] text-xl font-bold">
-                          +
-                        </div>
-
-                        <h3 className="mt-5 font-['Space_Grotesk',Arial,sans-serif] text-2xl font-bold tracking-[-0.04em]">
-                          Nenhuma função
-                        </h3>
-
-                        <p className="mt-2 max-w-[500px] text-sm leading-relaxed text-[#686864]">
-                          Ainda não há funções cadastradas nesta organização.
-                        </p>
-
+                      {usuarioPodeGerenciarMembros && (
                         <button
                           type="button"
                           onClick={abrirModalAdicionarFuncao}
-                          className="mt-6 min-h-11 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#111111] px-4 text-sm font-bold text-white transition-all hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111]"
+                          className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-[9px] bg-sky-600 px-4 text-sm font-bold text-white transition-colors hover:bg-sky-700"
                         >
                           + Adicionar função
                         </button>
+                      )}
+                    </div>
+
+                    {errorFuncoes && (
+                      <p role="alert" className="mb-4 text-sm font-medium text-[#b9362d]">
+                        {errorFuncoes}
+                      </p>
+                    )}
+
+                    {loadingFuncoes ? (
+                      <div className="grid gap-3 sm:grid-cols-2" role="status" aria-label="Carregando funções">
+                        {[0, 1, 2, 3].map((item) => (
+                          <div key={item} className="rounded-[14px] border border-gray-200 p-5">
+                            <Skeleton className="h-5 w-1/2" />
+                            <Skeleton className="mt-3 h-3 w-full" />
+                            <Skeleton className="mt-2 h-3 w-2/3" />
+                          </div>
+                        ))}
                       </div>
-                    ) : (
-                      <div className="overflow-hidden rounded-[18px] border-2 border-[#111111]">
-                        <div className="hidden grid-cols-[1fr_2fr_180px] border-b-2 border-[#111111] bg-[#f8f7f4] px-5 py-4 text-xs font-bold uppercase tracking-[0.08em] sm:grid">
-                          <span>Função</span>
-                          <span>Descrição</span>
-                          <span>Ações</span>
+                    ) : funcoes.length === 0 ? (
+                      <div className="rounded-[18px] border-[1.5px] border-gray-300 bg-gray-50/70 p-8 sm:p-10">
+                        <div className="grid h-12 w-12 place-items-center rounded-full bg-[#b7dc58] text-xl font-bold text-[#111111]">
+                          +
                         </div>
 
-                        {funcoes.map((funcao) => (
-                          <div
-                            key={funcao._id}
-                            className="grid gap-4 border-b border-[#deded9] px-5 py-5 last:border-b-0 sm:grid-cols-[1fr_2fr_180px] sm:items-center"
+                        <h3 className="mt-5 text-2xl font-bold tracking-[-0.04em]">
+                          Nenhuma função
+                        </h3>
+
+                        <p className="mt-2 max-w-[500px] text-sm font-medium leading-relaxed text-[#555555]">
+                          Ainda não há funções cadastradas nesta organização.
+                        </p>
+
+                        {usuarioPodeGerenciarMembros && (
+                          <button
+                            type="button"
+                            onClick={abrirModalAdicionarFuncao}
+                            className="mt-6 min-h-10 cursor-pointer rounded-[9px] bg-sky-600 px-4 text-sm font-bold text-white transition-colors hover:bg-sky-700"
                           >
-                            <div>
-                              <p className="font-bold">
+                            + Adicionar função
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {funcoes.map((funcao) => (
+                          <article
+                            key={funcao._id}
+                            className="flex min-w-0 items-start justify-between gap-4 rounded-[14px] border border-gray-200 bg-white p-5 transition-shadow hover:shadow-sm"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-bold text-[#111111]">
                                 {funcao.nome}
                               </p>
-                            </div>
-
-                            <div>
-                              <p className="text-sm leading-relaxed text-[#686864]">
+                              <p className="mt-2 text-sm font-medium leading-relaxed text-[#555555]">
                                 {funcao.descricao ||
                                   "Nenhuma descrição informada."}
                               </p>
                             </div>
-
-                            <div className="flex gap-4">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  abrirModalEditarFuncao(funcao)
-                                }
-                                className="cursor-pointer text-sm font-bold underline underline-offset-4 hover:no-underline"
-                              >
-                                Editar
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleExcluirFuncao(funcao)
-                                }
-                                className="cursor-pointer text-sm font-bold text-[#b9362d] underline underline-offset-4 hover:no-underline"
-                              >
-                                Excluir
-                              </button>
-                            </div>
-                          </div>
+                            {usuarioPodeGerenciarMembros && (
+                              <div className="flex shrink-0 gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => abrirModalEditarFuncao(funcao)}
+                                  aria-label="Editar função"
+                                  title="Editar"
+                                  className="grid h-9 w-9 cursor-pointer place-items-center rounded-[9px] bg-sky-50 text-sky-600 transition-colors hover:bg-sky-100"
+                                >
+                                  <Pencil size={16} strokeWidth={2.2} aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleExcluirFuncao(funcao)}
+                                  aria-label="Excluir função"
+                                  title="Excluir"
+                                  className="grid h-9 w-9 cursor-pointer place-items-center rounded-[9px] bg-[#fff1ef] text-[#b9362d] transition-colors hover:bg-[#ffe4e1]"
+                                >
+                                  <Trash2 size={16} strokeWidth={2.2} aria-hidden="true" />
+                                </button>
+                              </div>
+                            )}
+                          </article>
                         ))}
                       </div>
+
                     )}
                   </section>
                 )}
@@ -1664,16 +2446,16 @@ export default function Organizacao() {
                   <section>
                     <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <h2 className="font-['Space_Grotesk',Arial,sans-serif] text-3xl font-bold tracking-[-0.04em]">
+                        <h2 className="text-3xl font-bold tracking-[-0.04em]">
                           Olá, {usuario?.nome || "você"}!
                         </h2>
 
-                        <p className="mt-2 text-sm text-[#686864]">
+                        <p className="mt-1.5 text-sm font-medium text-[#555555]">
                           Sua função atual é{" "}
                           {loadingMinhaRotacao ? (
-                            <span>consultando...</span>
+                            <Skeleton className="inline-block h-4 w-24 align-middle" />
                           ) : errorMinhaRotacao ? (
-                            <span className="font-medium text-[#b9362d]">
+                            <span className="font-semibold text-[#b9362d]">
                               indisponível
                             </span>
                           ) : (
@@ -1695,7 +2477,7 @@ export default function Organizacao() {
                         <button
                           type="button"
                           onClick={abrirModalAgendarRodizio}
-                          className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[9px] border-2 border-[#111111] bg-[#111111] px-4 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111]"
+                          className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-[9px] bg-sky-600 px-4 text-sm font-bold text-white transition-colors hover:bg-sky-700"
                         >
                           + Criar rodízio
                         </button>
@@ -1703,28 +2485,38 @@ export default function Organizacao() {
                     </div>
 
                     {errorRodizios && (
-                      <div className="mb-5 rounded-[12px] border-2 border-[#ff6b5f] bg-[#fff1ef] px-4 py-3 text-sm font-medium text-[#b9362d]">
+                      <p role="alert" className="mb-4 text-sm font-medium text-[#b9362d]">
                         {errorRodizios}
-                      </div>
+                      </p>
+                    )}
+
+                    {errorAtribuicoes && !rodizioSelecionado && (
+                      <p role="alert" className="mb-4 text-sm font-medium text-[#b9362d]">
+                        {errorAtribuicoes}
+                      </p>
                     )}
 
                     {loadingRodizios ? (
-                      <div className="rounded-[18px] border-2 border-[#111111] bg-[#f8f7f4] p-8 text-center">
-                        <p className="font-semibold text-[#686864]">
-                          Carregando rodízios...
-                        </p>
+                      <div className="grid gap-5" role="status" aria-label="Carregando rodízios">
+                        {[0, 1].map((item) => (
+                          <article key={item} className="overflow-hidden rounded-[18px] border border-gray-200 p-5">
+                            <Skeleton className="h-5 w-1/3" />
+                            <Skeleton className="mt-5 h-10 w-full" />
+                            <Skeleton className="mt-3 h-10 w-full" />
+                          </article>
+                        ))}
                       </div>
                     ) : rodizios.length === 0 ? (
-                      <div className="rounded-[18px] border-2 border-[#111111] bg-[#f8f7f4] p-8 sm:p-10">
-                        <div className="grid h-12 w-12 place-items-center rounded-xl border-2 border-[#111111] bg-[#8eb9ff] text-xl font-bold">
+                      <div className="rounded-[18px] border-[1.5px] border-gray-300 bg-gray-50/70 p-8 sm:p-10">
+                        <div className="grid h-12 w-12 place-items-center rounded-full bg-[#8eb9ff] text-xl font-bold text-[#111111]">
                           ↻
                         </div>
 
-                        <h3 className="mt-5 font-['Space_Grotesk',Arial,sans-serif] text-2xl font-bold tracking-[-0.04em]">
+                        <h3 className="mt-5 text-2xl font-bold tracking-[-0.04em]">
                           Nenhum rodízio
                         </h3>
 
-                        <p className="mt-2 max-w-[550px] text-sm leading-relaxed text-[#686864]">
+                        <p className="mt-2 max-w-[550px] text-sm font-medium leading-relaxed text-[#555555]">
                           Ainda não há rotações cadastradas nesta organização.
                         </p>
 
@@ -1732,7 +2524,7 @@ export default function Organizacao() {
                           <button
                             type="button"
                             onClick={abrirModalAgendarRodizio}
-                            className="mt-6 min-h-11 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#111111] px-4 text-sm font-bold text-white transition-all hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111]"
+                            className="mt-6 min-h-10 cursor-pointer rounded-[9px] bg-sky-600 px-4 text-sm font-bold text-white transition-colors hover:bg-sky-700"
                           >
                             + Criar rodízio
                           </button>
@@ -1743,17 +2535,39 @@ export default function Organizacao() {
                         {rodizios.map((rodizio) => (
                           <article
                             key={rodizio._id}
-                            className="overflow-hidden rounded-[18px] border-2 border-[#111111]"
+                            className="overflow-hidden rounded-[18px] border-[1.5px] border-gray-300 bg-white"
                           >
-                            <div className="flex flex-col gap-4 bg-[#f8f7f4] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                              <div>
-                                <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#686864]">
-                                  {rodizio.ciclo || "Mensal"} ·{" "}
-                                  {formatarPeriodo(
-                                    rodizio.dataInicio,
-                                    rodizio.dataFim
-                                  )}
-                                </p>
+                            <div className="flex flex-col gap-4 border-b border-[#deded9] bg-gray-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                              <div className="flex flex-wrap items-center gap-3">
+                                <span
+                                  className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-[0.08em] ${obterEstiloCiclo(
+                                    rodizio.ciclo || "Mensal"
+                                  )}`}
+                                >
+                                  {rodizio.ciclo || "Mensal"}
+                                </span>
+
+                                <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-[#555555]">
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <Calendar
+                                      size={14}
+                                      strokeWidth={2.2}
+                                      className="text-sky-600"
+                                      aria-hidden="true"
+                                    />
+                                    <span>{formatarData(rodizio.dataInicio)}</span>
+                                  </span>
+
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <CalendarCheck
+                                      size={14}
+                                      strokeWidth={2.2}
+                                      className="text-[#4d7c0f]"
+                                      aria-hidden="true"
+                                    />
+                                    <span>{formatarData(rodizio.dataFim)}</span>
+                                  </span>
+                                </div>
                               </div>
 
                               {usuarioPodeGerenciarRodizios && (
@@ -1768,12 +2582,20 @@ export default function Organizacao() {
                                     rotacionandoRodizioId ===
                                     rodizio._id
                                   }
-                                  className="min-h-10 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#b7dc58] px-4 text-sm font-bold transition-all hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                                  aria-label="Rotacionar rodízio"
+                                  title="Rotacionar"
+                                  className="grid h-9 w-9 cursor-pointer place-items-center rounded-[9px] bg-[#b7dc58]/30 text-[#4d7c0f] transition-colors hover:bg-[#b7dc58]/50 disabled:cursor-not-allowed disabled:opacity-60"
                                 >
-                                  {rotacionandoRodizioId ===
-                                  rodizio._id
-                                    ? "Rotacionando..."
-                                    : "↻ Rotacionar"}
+                                  <RefreshCw
+                                    size={16}
+                                    strokeWidth={2.2}
+                                    className={
+                                      rotacionandoRodizioId === rodizio._id
+                                        ? "animate-spin"
+                                        : ""
+                                    }
+                                    aria-hidden="true"
+                                  />
                                 </button>
 
                                 <button
@@ -1784,10 +2606,13 @@ export default function Organizacao() {
                                     )
                                   }
                                   disabled={loadingRodizioDetalhe}
-                                  className="min-h-10 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-4 text-sm font-bold transition-all hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                                  aria-label="Ver detalhes do rodízio"
+                                  title="Ver detalhes"
+                                  className="grid h-9 w-9 cursor-pointer place-items-center rounded-[9px] bg-sky-50 text-sky-600 transition-colors hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-60"
                                 >
-                                  Ver detalhes
+                                  <MoreHorizontal size={18} strokeWidth={2.2} aria-hidden="true" />
                                 </button>
+
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1797,24 +2622,31 @@ export default function Organizacao() {
                                   disabled={
                                     excluindoRodizioId === rodizio._id
                                   }
-                                  className="min-h-10 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#ff6b5f] px-4 text-sm font-bold transition-all hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                                  aria-label="Excluir rodízio"
+                                  title="Excluir"
+                                  className="grid h-9 w-9 cursor-pointer place-items-center rounded-[9px] bg-[#fff1ef] text-[#b9362d] transition-colors hover:bg-[#ffe4e1] disabled:cursor-not-allowed disabled:opacity-60"
                                 >
-                                  Excluir
+                                  <Trash2 size={16} strokeWidth={2.2} aria-hidden="true" />
                                 </button>
                                 </div>
                               )}
                             </div>
 
-                            <div className="overflow-x-auto">
-                              <table className="w-full min-w-[420px] border-collapse">
+                            <div className="hidden overflow-x-auto sm:block">
+                              <table className="w-full min-w-[460px] border-collapse">
                                 <thead>
-                                  <tr className="border-y border-[#deded9] bg-white text-left text-xs font-bold uppercase tracking-[0.08em] text-[#686864]">
-                                    <th className="w-1/2 px-5 py-3">
+                                  <tr className="border-b border-[#deded9] bg-white text-left text-xs font-bold uppercase tracking-[0.08em] text-[#555555]">
+                                    <th className="px-5 py-3">
                                       Função
                                     </th>
-                                    <th className="w-1/2 px-5 py-3">
+                                    <th className="px-5 py-3">
                                       Membro
                                     </th>
+                                    {usuarioPodeGerenciarRodizios && (
+                                      <th className="w-[80px] px-5 py-3 text-right">
+                                        Ação
+                                      </th>
+                                    )}
                                   </tr>
                                 </thead>
 
@@ -1826,28 +2658,107 @@ export default function Organizacao() {
                                           key={atribuicao._id}
                                           className="border-b border-[#deded9] last:border-b-0"
                                         >
-                                          <td className="px-5 py-3 text-sm font-semibold">
-                                            {atribuicao.funcao
-                                              ?.nome || "—"}
+                                          <td className="px-5 py-3 text-sm font-semibold text-[#111111]">
+                                            {usuarioPodeGerenciarRodizios ? (
+                                              <SeletorEditavel
+                                                id={`funcao-${rodizio._id}-${atribuicao._id}`}
+                                                valor={atribuicao.funcao?._id || atribuicao.funcao || ""}
+                                                opcoes={funcoes}
+                                                obterTexto={(funcao) => funcao.nome}
+                                                placeholder="Selecione uma função"
+                                                ariaLabel="Função da linha"
+                                                desabilitado={alterandoAtribuicoes}
+                                                aoAdicionar={abrirModalAdicionarFuncao}
+                                                aoSelecionar={(valor) =>
+                                                  atualizarCelulaAtribuicao(
+                                                    atribuicao._id,
+                                                    "funcaoId",
+                                                    valor,
+                                                    rodizio._id
+                                                  )
+                                                }
+                                              />
+                                            ) : (
+                                              atribuicao.funcao?.nome || "—"
+                                            )}
                                           </td>
-                                          <td className="px-5 py-3 text-sm font-semibold">
-                                            {atribuicao.membro
-                                              ?.usuario?.nome ||
-                                              atribuicao.membro
-                                                ?.nome ||
-                                              atribuicao.membro
-                                                ?.usuario
-                                                ?.email ||
-                                              "—"}
+                                          <td className="px-5 py-3 text-sm font-semibold text-[#111111]">
+                                            {usuarioPodeGerenciarRodizios ? (
+                                              <SeletorEditavel
+                                                id={`membro-${rodizio._id}-${atribuicao._id}`}
+                                                valor={atribuicao.membro?._id || atribuicao.membro || ""}
+                                                opcoes={membros}
+                                                obterTexto={(membro) =>
+                                                  membro.usuario?.nome ||
+                                                  membro.nome ||
+                                                  membro.usuario?.email ||
+                                                  membro.email ||
+                                                  "Usuário"
+                                                }
+                                                placeholder="Selecione um membro"
+                                                ariaLabel="Membro da linha"
+                                                desabilitado={alterandoAtribuicoes}
+                                                aoAdicionar={abrirModalAdicionar}
+                                                aoSelecionar={(valor) =>
+                                                  atualizarCelulaAtribuicao(
+                                                    atribuicao._id,
+                                                    "membroId",
+                                                    valor,
+                                                    rodizio._id
+                                                  )
+                                                }
+                                              />
+                                            ) : (
+                                              <span className="inline-flex items-center gap-2">
+                                                {atribuicao.membro && (
+                                                  <AvatarMembro
+                                                    membro={atribuicao.membro}
+                                                    tamanho="h-8 w-8"
+                                                  />
+                                                )}
+                                                <span>
+                                                  {atribuicao.membro
+                                                    ?.usuario?.nome ||
+                                                    atribuicao.membro
+                                                      ?.nome ||
+                                                    atribuicao.membro
+                                                      ?.usuario?.email ||
+                                                    "—"}
+                                                </span>
+                                              </span>
+                                            )}
                                           </td>
+                                          {usuarioPodeGerenciarRodizios && (
+                                            <td className="px-5 py-3 text-right">
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  removerLinhaAtribuicao(
+                                                    atribuicao._id,
+                                                    rodizio._id
+                                                  )
+                                                }
+                                                disabled={alterandoAtribuicoes}
+                                                aria-label="Remover linha"
+                                                title="Remover linha"
+                                                className="inline-grid h-8 w-8 cursor-pointer place-items-center rounded-[8px] bg-[#fff1ef] text-[#b9362d] transition-colors hover:bg-[#ffe4e1] disabled:cursor-not-allowed disabled:opacity-60"
+                                              >
+                                                <Trash2
+                                                  size={15}
+                                                  strokeWidth={2.2}
+                                                  aria-hidden="true"
+                                                />
+                                              </button>
+                                            </td>
+                                          )}
                                         </tr>
                                       )
                                     )
                                   ) : (
                                     <tr>
                                       <td
-                                        colSpan="2"
-                                        className="px-5 py-4 text-sm text-[#686864]"
+                                        colSpan={usuarioPodeGerenciarRodizios ? 3 : 2}
+                                        className="px-5 py-4 text-sm font-medium text-[#555555]"
                                       >
                                         Nenhum membro ou função associado.
                                       </td>
@@ -1856,6 +2767,106 @@ export default function Organizacao() {
                                 </tbody>
                               </table>
                             </div>
+
+                            <div className="space-y-3 p-3 sm:hidden">
+                              {rodizio.atribuicoes?.length ? (
+                                rodizio.atribuicoes.map((atribuicao) => (
+                                  <article
+                                    key={`mobile-${atribuicao._id}`}
+                                    className="flex items-center gap-1 rounded-[12px] border border-gray-200 bg-white p-2"
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      {usuarioPodeGerenciarRodizios ? (
+                                        <SeletorEditavel
+                                          id={`funcao-mobile-${rodizio._id}-${atribuicao._id}`}
+                                          className="relative min-w-0"
+                                          compacto
+                                          valor={atribuicao.funcao?._id || atribuicao.funcao || ""}
+                                          opcoes={funcoes}
+                                          obterTexto={(funcao) => funcao.nome}
+                                          placeholder="Selecione uma função"
+                                          ariaLabel="Função da linha"
+                                          desabilitado={alterandoAtribuicoes}
+                                          aoAdicionar={abrirModalAdicionarFuncao}
+                                          aoSelecionar={(valor) =>
+                                            atualizarCelulaAtribuicao(
+                                              atribuicao._id,
+                                              "funcaoId",
+                                              valor,
+                                              rodizio._id
+                                            )
+                                          }
+                                        />
+                                      ) : (
+                                        <p className="truncate px-2 text-xs font-semibold text-[#111111]">
+                                          {atribuicao.funcao?.nome || "—"}
+                                        </p>
+                                      )}
+                                    </div>
+
+                                    <div className="min-w-0 flex-1">
+                                      {usuarioPodeGerenciarRodizios ? (
+                                        <SeletorEditavel
+                                          id={`membro-mobile-${rodizio._id}-${atribuicao._id}`}
+                                          className="relative min-w-0"
+                                          compacto
+                                          valor={atribuicao.membro?._id || atribuicao.membro || ""}
+                                          opcoes={membros}
+                                          obterTexto={(membro) =>
+                                            membro.usuario?.nome ||
+                                            membro.nome ||
+                                            membro.usuario?.email ||
+                                            membro.email ||
+                                            "Usuário"
+                                          }
+                                          placeholder="Selecione um membro"
+                                          ariaLabel="Membro da linha"
+                                          desabilitado={alterandoAtribuicoes}
+                                          aoAdicionar={abrirModalAdicionar}
+                                          aoSelecionar={(valor) =>
+                                            atualizarCelulaAtribuicao(
+                                              atribuicao._id,
+                                              "membroId",
+                                              valor,
+                                              rodizio._id
+                                            )
+                                          }
+                                        />
+                                      ) : (
+                                        <span className="block truncate px-2 text-xs font-semibold text-[#111111]">
+                                          {atribuicao.membro?.usuario?.nome ||
+                                            atribuicao.membro?.nome ||
+                                            atribuicao.membro?.usuario?.email ||
+                                            "—"}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </article>
+                                ))
+                              ) : (
+                                <p className="px-2 py-3 text-sm font-medium text-[#555555]">
+                                  Nenhum membro ou função associado.
+                                </p>
+                              )}
+                            </div>
+
+                            {usuarioPodeGerenciarRodizios && (
+                              <div className="border-t border-[#deded9] bg-gray-50/60 px-5 py-3">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    adicionarLinhaAtribuicao(rodizio._id)
+                                  }
+                                  disabled={alterandoAtribuicoes}
+                                  className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[8px] bg-sky-100 px-3 py-1.5 text-xs font-bold text-sky-600 transition-colors hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
+                                >
+                                  <Plus size={14} strokeWidth={2.4} aria-hidden="true" />
+                                  <span className="sr-only sm:not-sr-only">
+                                    Adicionar linha
+                                  </span>
+                                </button>
+                              </div>
+                            )}
                           </article>
                         ))}
                       </div>
@@ -1870,27 +2881,26 @@ export default function Organizacao() {
 
       {modalAdicionarAberto && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/50 px-5 backdrop-blur-sm"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-[#111111]/40 px-5 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) {
               fecharModalAdicionar();
             }
           }}
         >
-          <div className="w-full max-w-[500px] rounded-[24px] border-2 border-[#111111] bg-white p-7 shadow-[10px_12px_0_#111111] sm:p-8">
+          <div className="w-full max-w-[500px] rounded-[24px] border-[1.5px] border-gray-300 bg-white p-7 shadow-xl sm:p-8">
             <div className="mb-7">
-              <div className="mb-5 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em]">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#b7dc58]" />
+              <div className="mb-4 inline-flex items-center rounded-full bg-[#b7dc58] px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-[#111111]">
                 Novo membro
               </div>
 
-              <h2 className="font-['Space_Grotesk',Arial,sans-serif] text-4xl font-bold leading-[0.95] tracking-[-0.055em]">
+              <h2 className="text-3xl font-bold leading-[1.02] tracking-[-0.045em] sm:text-4xl">
                 Adicione um
                 <br />
                 membro.
               </h2>
 
-              <p className="mt-4 text-sm leading-relaxed text-[#686864]">
+              <p className="mt-3 text-sm font-medium leading-relaxed text-[#555555]">
                 Informe o email do usuário que deseja adicionar à organização.
               </p>
             </div>
@@ -1913,12 +2923,12 @@ export default function Organizacao() {
                 }}
                 placeholder="Ex.: usuario@email.com"
                 autoFocus
-                className="w-full border-0 border-b-2 border-[#deded9] bg-transparent px-0 py-3 text-[15px] text-[#111111] outline-none transition-colors placeholder:text-[#aaaaaa] focus:border-[#111111]"
+                className="w-full rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-3 text-[15px] text-[#111111] outline-none transition-colors placeholder:text-[#9ca3af] focus:border-sky-600"
               />
 
               <label
                 htmlFor="perfil-membro"
-                className="mb-2 mt-6 block text-xs font-bold uppercase tracking-[0.08em]"
+                className="mb-2 mt-5 block text-xs font-bold uppercase tracking-[0.08em]"
               >
                 Perfil
               </label>
@@ -1929,7 +2939,7 @@ export default function Organizacao() {
                 onChange={(e) =>
                   setPerfilMembro(e.target.value)
                 }
-                className="w-full cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-3 py-3 text-sm font-medium outline-none"
+                className="w-full cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-3 text-sm font-medium outline-none transition-colors focus:border-sky-600"
               >
                 <option value="Membro">
                   Membro
@@ -1945,7 +2955,7 @@ export default function Organizacao() {
               </select>
 
               {errorMembros && (
-                <div className="mt-4 rounded-lg border border-[#ff6b5f] bg-[#fff1ef] px-3 py-2 text-sm font-medium text-[#b9362d]">
+                <div className="mt-4 rounded-[10px] border border-[#ff6b5f]/60 bg-[#fff1ef] px-3.5 py-2.5 text-sm font-medium text-[#b9362d]">
                   {errorMembros}
                 </div>
               )}
@@ -1955,7 +2965,7 @@ export default function Organizacao() {
                   type="button"
                   onClick={fecharModalAdicionar}
                   disabled={adicionandoMembro}
-                  className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="min-h-11 cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-5 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Cancelar
                 </button>
@@ -1963,11 +2973,12 @@ export default function Organizacao() {
                 <button
                   type="submit"
                   disabled={adicionandoMembro}
-                  className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#111111] px-5 font-bold text-white transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="min-h-11 cursor-pointer rounded-[9px] bg-sky-600 px-5 text-sm font-bold text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {adicionandoMembro
-                    ? "Adicionando..."
-                    : "Adicionar membro →"}
+                  <span className="inline-flex items-center gap-2">
+                    {adicionandoMembro && <LoadingSpinner />}
+                    Adicionar membro
+                  </span>
                 </button>
               </div>
             </form>
@@ -1977,27 +2988,26 @@ export default function Organizacao() {
 
       {modalEditarAberto && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/50 px-5 backdrop-blur-sm"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-[#111111]/40 px-5 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) {
               fecharModalEditar();
             }
           }}
         >
-          <div className="w-full max-w-[500px] rounded-[24px] border-2 border-[#111111] bg-white p-7 shadow-[10px_12px_0_#111111] sm:p-8">
+          <div className="w-full max-w-[500px] rounded-[24px] border-[1.5px] border-gray-300 bg-white p-7 shadow-xl sm:p-8">
             <div className="mb-7">
-              <div className="mb-5 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em]">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#ffd84d]" />
+              <div className="mb-4 inline-flex items-center rounded-full bg-[#ffd84d] px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-[#111111]">
                 Editar membro
               </div>
 
-              <h2 className="font-['Space_Grotesk',Arial,sans-serif] text-4xl font-bold leading-[0.95] tracking-[-0.055em]">
+              <h2 className="text-3xl font-bold leading-[1.02] tracking-[-0.045em] sm:text-4xl">
                 Edite o
                 <br />
                 perfil.
               </h2>
 
-              <p className="mt-4 text-sm leading-relaxed text-[#686864]">
+              <p className="mt-3 text-sm font-medium leading-relaxed text-[#555555]">
                 Escolha o novo perfil para este membro.
               </p>
             </div>
@@ -2017,7 +3027,7 @@ export default function Organizacao() {
                   setPerfilEditado(e.target.value);
                   setErrorMembros("");
                 }}
-                className="w-full cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-3 py-3 text-sm font-medium outline-none"
+                className="w-full cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-3 text-sm font-medium outline-none transition-colors focus:border-sky-600"
               >
                 <option value="Membro">
                   Membro
@@ -2033,7 +3043,7 @@ export default function Organizacao() {
               </select>
 
               {errorMembros && (
-                <div className="mt-4 rounded-lg border border-[#ff6b5f] bg-[#fff1ef] px-3 py-2 text-sm font-medium text-[#b9362d]">
+                <div className="mt-4 rounded-[10px] border border-[#ff6b5f]/60 bg-[#fff1ef] px-3.5 py-2.5 text-sm font-medium text-[#b9362d]">
                   {errorMembros}
                 </div>
               )}
@@ -2043,7 +3053,7 @@ export default function Organizacao() {
                   type="button"
                   onClick={fecharModalEditar}
                   disabled={editandoMembro}
-                  className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="min-h-11 cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-5 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Cancelar
                 </button>
@@ -2051,11 +3061,12 @@ export default function Organizacao() {
                 <button
                   type="submit"
                   disabled={editandoMembro}
-                  className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#111111] px-5 font-bold text-white transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="min-h-11 cursor-pointer rounded-[9px] bg-sky-600 px-5 text-sm font-bold text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {editandoMembro
-                    ? "Salvando..."
-                    : "Salvar alterações →"}
+                  <span className="inline-flex items-center gap-2">
+                    {editandoMembro && <LoadingSpinner />}
+                    Salvar alterações
+                  </span>
                 </button>
               </div>
             </form>
@@ -2065,7 +3076,7 @@ export default function Organizacao() {
 
       {membroParaExcluir && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/50 px-5 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/40 px-5 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (
               e.target === e.currentTarget &&
@@ -2076,20 +3087,19 @@ export default function Organizacao() {
             }
           }}
         >
-          <div className="w-full max-w-[500px] rounded-[24px] border-2 border-[#111111] bg-white p-7 shadow-[10px_12px_0_#111111] sm:p-8">
+          <div className="w-full max-w-[500px] rounded-[24px] border-[1.5px] border-gray-300 bg-white p-7 shadow-xl sm:p-8">
             <div className="mb-7">
-              <div className="mb-5 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em]">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#ff6b5f]" />
+              <div className="mb-4 inline-flex items-center rounded-full bg-[#ff6b5f] px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-white">
                 Remover membro
               </div>
 
-              <h2 className="font-['Space_Grotesk',Arial,sans-serif] text-4xl font-bold leading-[0.95] tracking-[-0.055em]">
+              <h2 className="text-3xl font-bold leading-[1.02] tracking-[-0.045em] sm:text-4xl">
                 Remover este
                 <br />
                 membro?
               </h2>
 
-              <p className="mt-4 text-sm leading-relaxed text-[#686864]">
+              <p className="mt-4 text-sm font-medium leading-relaxed text-[#555555]">
                 Deseja realmente remover{" "}
                 <strong className="font-bold text-[#111111]">
                   {membroParaExcluir.usuario?.nome ||
@@ -2101,13 +3111,13 @@ export default function Organizacao() {
                 da organização?
               </p>
 
-              <p className="mt-3 text-sm leading-relaxed text-[#b9362d]">
+              <p className="mt-3 text-sm font-medium leading-relaxed text-[#b9362d]">
                 Essa ação removerá o membro desta organização.
               </p>
             </div>
 
             {errorMembros && (
-              <div className="mb-5 rounded-lg border border-[#ff6b5f] bg-[#fff1ef] px-3 py-2 text-sm font-medium text-[#b9362d]">
+              <div className="mb-5 rounded-[10px] border border-[#ff6b5f]/60 bg-[#fff1ef] px-3.5 py-2.5 text-sm font-medium text-[#b9362d]">
                 {errorMembros}
               </div>
             )}
@@ -2120,7 +3130,7 @@ export default function Organizacao() {
                   setMembroParaExcluir(null);
                   setErrorMembros("");
                 }}
-                className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+                className="min-h-11 cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-5 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Cancelar
               </button>
@@ -2129,11 +3139,12 @@ export default function Organizacao() {
                 type="button"
                 onClick={confirmarRemocaoMembro}
                 disabled={excluindoMembro}
-                className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#ff6b5f] px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+                className="min-h-11 cursor-pointer rounded-[9px] bg-[#ff6b5f] px-5 text-sm font-bold text-white transition-colors hover:bg-[#e85a4f] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {excluindoMembro
-                  ? "Removendo..."
-                  : "Remover membro"}
+                <span className="inline-flex items-center gap-2">
+                  {excluindoMembro && <LoadingSpinner />}
+                  Remover membro
+                </span>
               </button>
             </div>
           </div>
@@ -2142,27 +3153,26 @@ export default function Organizacao() {
 
       {modalAdicionarFuncaoAberto && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/50 px-5 backdrop-blur-sm"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-[#111111]/40 px-5 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) {
               fecharModalAdicionarFuncao();
             }
           }}
         >
-          <div className="w-full max-w-[500px] rounded-[24px] border-2 border-[#111111] bg-white p-7 shadow-[10px_12px_0_#111111] sm:p-8">
+          <div className="w-full max-w-[500px] rounded-[24px] border-[1.5px] border-gray-300 bg-white p-7 shadow-xl sm:p-8">
             <div className="mb-7">
-              <div className="mb-5 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em]">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#b7dc58]" />
+              <div className="mb-4 inline-flex items-center rounded-full bg-[#b7dc58] px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-[#111111]">
                 Nova função
               </div>
 
-              <h2 className="font-['Space_Grotesk',Arial,sans-serif] text-4xl font-bold leading-[0.95] tracking-[-0.055em]">
+              <h2 className="text-3xl font-bold leading-[1.02] tracking-[-0.045em] sm:text-4xl">
                 Adicione uma
                 <br />
                 função.
               </h2>
 
-              <p className="mt-4 text-sm leading-relaxed text-[#686864]">
+              <p className="mt-3 text-sm font-medium leading-relaxed text-[#555555]">
                 Cadastre uma nova função para esta organização.
               </p>
             </div>
@@ -2185,12 +3195,12 @@ export default function Organizacao() {
                 }}
                 placeholder="Ex.: Desenvolvedor Backend"
                 autoFocus
-                className="w-full border-0 border-b-2 border-[#deded9] bg-transparent px-0 py-3 text-[15px] text-[#111111] outline-none transition-colors placeholder:text-[#aaaaaa] focus:border-[#111111]"
+                className="w-full rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-3 text-[15px] text-[#111111] outline-none transition-colors placeholder:text-[#9ca3af] focus:border-sky-600"
               />
 
               <label
                 htmlFor="descricao-funcao"
-                className="mb-2 mt-6 block text-xs font-bold uppercase tracking-[0.08em]"
+                className="mb-2 mt-5 block text-xs font-bold uppercase tracking-[0.08em]"
               >
                 Descrição
               </label>
@@ -2204,11 +3214,11 @@ export default function Organizacao() {
                 }}
                 placeholder="Ex.: Responsável pelo desenvolvimento das APIs."
                 rows={4}
-                className="w-full resize-none rounded-[9px] border-2 border-[#111111] bg-white px-3 py-3 text-sm font-medium outline-none"
+                className="w-full resize-none rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-3 text-sm font-medium outline-none transition-colors placeholder:text-[#9ca3af] focus:border-sky-600"
               />
 
               {errorFuncoes && (
-                <div className="mt-4 rounded-lg border border-[#ff6b5f] bg-[#fff1ef] px-3 py-2 text-sm font-medium text-[#b9362d]">
+                <div className="mt-4 rounded-[10px] border border-[#ff6b5f]/60 bg-[#fff1ef] px-3.5 py-2.5 text-sm font-medium text-[#b9362d]">
                   {errorFuncoes}
                 </div>
               )}
@@ -2218,7 +3228,7 @@ export default function Organizacao() {
                   type="button"
                   onClick={fecharModalAdicionarFuncao}
                   disabled={adicionandoFuncao}
-                  className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="min-h-11 cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-5 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Cancelar
                 </button>
@@ -2226,11 +3236,12 @@ export default function Organizacao() {
                 <button
                   type="submit"
                   disabled={adicionandoFuncao}
-                  className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#111111] px-5 font-bold text-white transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="min-h-11 cursor-pointer rounded-[9px] bg-sky-600 px-5 text-sm font-bold text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {adicionandoFuncao
-                    ? "Adicionando..."
-                    : "Adicionar função →"}
+                  <span className="inline-flex items-center gap-2">
+                    {adicionandoFuncao && <LoadingSpinner />}
+                    Adicionar função
+                  </span>
                 </button>
               </div>
             </form>
@@ -2240,27 +3251,26 @@ export default function Organizacao() {
 
       {modalEditarFuncaoAberto && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/50 px-5 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/40 px-5 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) {
               fecharModalEditarFuncao();
             }
           }}
         >
-          <div className="w-full max-w-[500px] rounded-[24px] border-2 border-[#111111] bg-white p-7 shadow-[10px_12px_0_#111111] sm:p-8">
+          <div className="w-full max-w-[500px] rounded-[24px] border-[1.5px] border-gray-300 bg-white p-7 shadow-xl sm:p-8">
             <div className="mb-7">
-              <div className="mb-5 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em]">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#ffd84d]" />
+              <div className="mb-4 inline-flex items-center rounded-full bg-[#ffd84d] px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-[#111111]">
                 Editar função
               </div>
 
-              <h2 className="font-['Space_Grotesk',Arial,sans-serif] text-4xl font-bold leading-[0.95] tracking-[-0.055em]">
+              <h2 className="text-3xl font-bold leading-[1.02] tracking-[-0.045em] sm:text-4xl">
                 Edite a
                 <br />
                 função.
               </h2>
 
-              <p className="mt-4 text-sm leading-relaxed text-[#686864]">
+              <p className="mt-3 text-sm font-medium leading-relaxed text-[#555555]">
                 Atualize o nome e a descrição desta função.
               </p>
             </div>
@@ -2282,12 +3292,12 @@ export default function Organizacao() {
                   setErrorFuncoes("");
                 }}
                 autoFocus
-                className="w-full border-0 border-b-2 border-[#deded9] bg-transparent px-0 py-3 text-[15px] text-[#111111] outline-none transition-colors placeholder:text-[#aaaaaa] focus:border-[#111111]"
+                className="w-full rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-3 text-[15px] text-[#111111] outline-none transition-colors placeholder:text-[#9ca3af] focus:border-sky-600"
               />
 
               <label
                 htmlFor="descricao-funcao-editada"
-                className="mb-2 mt-6 block text-xs font-bold uppercase tracking-[0.08em]"
+                className="mb-2 mt-5 block text-xs font-bold uppercase tracking-[0.08em]"
               >
                 Descrição
               </label>
@@ -2300,11 +3310,11 @@ export default function Organizacao() {
                   setErrorFuncoes("");
                 }}
                 rows={4}
-                className="w-full resize-none rounded-[9px] border-2 border-[#111111] bg-white px-3 py-3 text-sm font-medium outline-none"
+                className="w-full resize-none rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-3 text-sm font-medium outline-none transition-colors focus:border-sky-600"
               />
 
               {errorFuncoes && (
-                <div className="mt-4 rounded-lg border border-[#ff6b5f] bg-[#fff1ef] px-3 py-2 text-sm font-medium text-[#b9362d]">
+                <div className="mt-4 rounded-[10px] border border-[#ff6b5f]/60 bg-[#fff1ef] px-3.5 py-2.5 text-sm font-medium text-[#b9362d]">
                   {errorFuncoes}
                 </div>
               )}
@@ -2314,7 +3324,7 @@ export default function Organizacao() {
                   type="button"
                   onClick={fecharModalEditarFuncao}
                   disabled={editandoFuncao}
-                  className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="min-h-11 cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-5 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Cancelar
                 </button>
@@ -2322,11 +3332,12 @@ export default function Organizacao() {
                 <button
                   type="submit"
                   disabled={editandoFuncao}
-                  className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#111111] px-5 font-bold text-white transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="min-h-11 cursor-pointer rounded-[9px] bg-sky-600 px-5 text-sm font-bold text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {editandoFuncao
-                    ? "Salvando..."
-                    : "Salvar alterações →"}
+                  <span className="inline-flex items-center gap-2">
+                    {editandoFuncao && <LoadingSpinner />}
+                    Salvar alterações
+                  </span>
                 </button>
               </div>
             </form>
@@ -2336,7 +3347,7 @@ export default function Organizacao() {
 
       {funcaoParaExcluir && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/50 px-5 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/40 px-5 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (
               e.target === e.currentTarget &&
@@ -2347,20 +3358,19 @@ export default function Organizacao() {
             }
           }}
         >
-          <div className="w-full max-w-[500px] rounded-[24px] border-2 border-[#111111] bg-white p-7 shadow-[10px_12px_0_#111111] sm:p-8">
+          <div className="w-full max-w-[500px] rounded-[24px] border-[1.5px] border-gray-300 bg-white p-7 shadow-xl sm:p-8">
             <div className="mb-7">
-              <div className="mb-5 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em]">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#ff6b5f]" />
+              <div className="mb-4 inline-flex items-center rounded-full bg-[#ff6b5f] px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-white">
                 Excluir função
               </div>
 
-              <h2 className="font-['Space_Grotesk',Arial,sans-serif] text-4xl font-bold leading-[0.95] tracking-[-0.055em]">
+              <h2 className="text-3xl font-bold leading-[1.02] tracking-[-0.045em] sm:text-4xl">
                 Excluir esta
                 <br />
                 função?
               </h2>
 
-              <p className="mt-4 text-sm leading-relaxed text-[#686864]">
+              <p className="mt-4 text-sm font-medium leading-relaxed text-[#555555]">
                 Deseja realmente excluir {" "}
                 <strong className="font-bold text-[#111111]">
                   {funcaoParaExcluir.nome || "esta função"}
@@ -2368,13 +3378,13 @@ export default function Organizacao() {
                 ?
               </p>
 
-              <p className="mt-3 text-sm leading-relaxed text-[#b9362d]">
+              <p className="mt-3 text-sm font-medium leading-relaxed text-[#b9362d]">
                 Essa ação removerá a função da organização.
               </p>
             </div>
 
             {errorFuncoes && (
-              <div className="mb-5 rounded-lg border border-[#ff6b5f] bg-[#fff1ef] px-3 py-2 text-sm font-medium text-[#b9362d]">
+              <div className="mb-5 rounded-[10px] border border-[#ff6b5f]/60 bg-[#fff1ef] px-3.5 py-2.5 text-sm font-medium text-[#b9362d]">
                 {errorFuncoes}
               </div>
             )}
@@ -2387,7 +3397,7 @@ export default function Organizacao() {
                   setFuncaoParaExcluir(null);
                   setErrorFuncoes("");
                 }}
-                className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+                className="min-h-11 cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-5 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Cancelar
               </button>
@@ -2396,11 +3406,12 @@ export default function Organizacao() {
                 type="button"
                 onClick={confirmarExclusaoFuncao}
                 disabled={excluindoFuncao}
-                className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#ff6b5f] px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+                className="min-h-11 cursor-pointer rounded-[9px] bg-[#ff6b5f] px-5 text-sm font-bold text-white transition-colors hover:bg-[#e85a4f] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {excluindoFuncao
-                  ? "Excluindo..."
-                  : "Excluir função"}
+                <span className="inline-flex items-center gap-2">
+                  {excluindoFuncao && <LoadingSpinner />}
+                  Excluir função
+                </span>
               </button>
             </div>
           </div>
@@ -2410,27 +3421,26 @@ export default function Organizacao() {
       {modalAgendarRodizioAberto &&
         usuarioPodeGerenciarRodizios && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#111111]/50 px-5 py-8 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#111111]/40 px-5 py-8 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) {
               fecharModalAgendarRodizio();
             }
           }}
         >
-          <div className="w-full max-w-[560px] rounded-[24px] border-2 border-[#111111] bg-white p-7 shadow-[10px_12px_0_#111111] sm:p-8">
+          <div className="w-full max-w-[560px] rounded-[24px] border-[1.5px] border-gray-300 bg-white p-7 shadow-xl sm:p-8">
             <div className="mb-7">
-              <div className="mb-5 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em]">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#8eb9ff]" />
+              <div className="mb-4 inline-flex items-center rounded-full bg-[#8eb9ff] px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-[#111111]">
                 Novo rodízio
               </div>
 
-              <h2 className="font-['Space_Grotesk',Arial,sans-serif] text-4xl font-bold leading-[0.95] tracking-[-0.055em]">
+              <h2 className="text-3xl font-bold leading-[1.02] tracking-[-0.045em] sm:text-4xl">
                 Crie uma
                 <br />
                 rotação.
               </h2>
 
-              <p className="mt-4 text-sm leading-relaxed text-[#686864]">
+              <p className="mt-3 text-sm font-medium leading-relaxed text-[#555555]">
                 Defina o ciclo e o período. Membros e funções não são selecionados nesta etapa.
               </p>
             </div>
@@ -2443,35 +3453,13 @@ export default function Organizacao() {
                 Ciclo
               </label>
 
-              <select
-                id="ciclo-rodizio"
-                value={cicloRodizio}
-                onChange={(e) => {
-                  setCicloRodizio(e.target.value);
+              <SeletorCicloRodizio
+                valor={cicloRodizio}
+                aoAlterar={(ciclo) => {
+                  setCicloRodizio(ciclo);
                   setErrorRodizios("");
                 }}
-                className="w-full cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-3 py-3 text-sm font-medium outline-none"
-              >
-                <option value="Diário">
-                  Diário
-                </option>
-
-                <option value="Semanal">
-                  Semanal
-                </option>
-
-                <option value="Quinzenal">
-                  Quinzenal
-                </option>
-
-                <option value="Mensal">
-                  Mensal
-                </option>
-
-                <option value="Anual">
-                  Anual
-                </option>
-              </select>
+              />
 
               <div className="mt-6 grid gap-5 sm:grid-cols-2">
                 <div>
@@ -2482,17 +3470,14 @@ export default function Organizacao() {
                     Data de início
                   </label>
 
-                  <input
+                  <SeletorDataHora
                     id="data-inicio-rodizio"
-                    type="datetime-local"
-                    value={dataInicioRodizio}
-                    onChange={(e) => {
-                      setDataInicioRodizio(
-                        e.target.value
-                      );
+                    valor={dataInicioRodizio}
+                    placeholder="Selecionar data e hora"
+                    aoAlterar={(valor) => {
+                      setDataInicioRodizio(valor);
                       setErrorRodizios("");
                     }}
-                    className="w-full cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-3 py-3 text-sm font-medium outline-none"
                   />
                 </div>
 
@@ -2504,23 +3489,20 @@ export default function Organizacao() {
                     Data de término
                   </label>
 
-                  <input
+                  <SeletorDataHora
                     id="data-fim-rodizio"
-                    type="datetime-local"
-                    value={dataFimRodizio}
-                    onChange={(e) => {
-                      setDataFimRodizio(
-                        e.target.value
-                      );
+                    valor={dataFimRodizio}
+                    placeholder="Selecionar data e hora"
+                    aoAlterar={(valor) => {
+                      setDataFimRodizio(valor);
                       setErrorRodizios("");
                     }}
-                    className="w-full cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-3 py-3 text-sm font-medium outline-none"
                   />
                 </div>
               </div>
 
               {errorRodizios && (
-                <div className="mt-5 rounded-lg border border-[#ff6b5f] bg-[#fff1ef] px-3 py-2 text-sm font-medium text-[#b9362d]">
+                <div className="mt-5 rounded-[10px] border border-[#ff6b5f]/60 bg-[#fff1ef] px-3.5 py-2.5 text-sm font-medium text-[#b9362d]">
                   {errorRodizios}
                 </div>
               )}
@@ -2530,7 +3512,7 @@ export default function Organizacao() {
                   type="button"
                   onClick={fecharModalAgendarRodizio}
                   disabled={agendandoRodizio}
-                  className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="min-h-11 cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-5 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Cancelar
                 </button>
@@ -2538,11 +3520,12 @@ export default function Organizacao() {
                 <button
                   type="submit"
                   disabled={agendandoRodizio}
-                  className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#111111] px-5 font-bold text-white transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="min-h-11 cursor-pointer rounded-[9px] bg-sky-600 px-5 text-sm font-bold text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {agendandoRodizio
-                    ? "Criando..."
-                    : "Criar rodízio →"}
+                  <span className="inline-flex items-center gap-2">
+                    {agendandoRodizio && <LoadingSpinner />}
+                    Criar rodízio
+                  </span>
                 </button>
               </div>
             </form>
@@ -2552,7 +3535,7 @@ export default function Organizacao() {
 
       {rodizioParaRotacionar && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-[#111111]/50 px-5 py-8 backdrop-blur-sm"
+          className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-[#111111]/40 px-5 py-8 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (
               e.target === e.currentTarget &&
@@ -2567,26 +3550,25 @@ export default function Organizacao() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="confirmar-rotacao-titulo"
-            className="w-full max-w-[480px] rounded-[24px] border-2 border-[#111111] bg-white p-7 shadow-[10px_12px_0_#111111] sm:p-8"
+            className="w-full max-w-[480px] rounded-[24px] border-[1.5px] border-gray-300 bg-white p-7 shadow-xl sm:p-8"
           >
-            <div className="mb-6 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em]">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#b7dc58]" />
+            <div className="mb-4 inline-flex items-center rounded-full bg-[#b7dc58] px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-[#111111]">
               Rotação manual
             </div>
 
             <h2
               id="confirmar-rotacao-titulo"
-              className="font-['Space_Grotesk',Arial,sans-serif] text-3xl font-bold tracking-[-0.04em]"
+              className="text-3xl font-bold tracking-[-0.04em]"
             >
               Rotacionar este rodízio?
             </h2>
 
-            <p className="mt-4 text-sm leading-relaxed text-[#686864]">
+            <p className="mt-4 text-sm font-medium leading-relaxed text-[#555555]">
               Tem certeza que deseja rotacionar? Cada pessoa avançará para a próxima função na ordem da tabela. Lembre-se que o rodízio atualiza automáticamente de acordo como ciclo definido.
             </p>
 
             {errorRotacionarRodizio && (
-              <div className="mt-5 rounded-lg border border-[#ff6b5f] bg-[#fff1ef] px-3 py-2 text-sm font-medium text-[#b9362d]">
+              <div className="mt-5 rounded-[10px] border border-[#ff6b5f]/60 bg-[#fff1ef] px-3.5 py-2.5 text-sm font-medium text-[#b9362d]">
                 {errorRotacionarRodizio}
               </div>
             )}
@@ -2599,7 +3581,7 @@ export default function Organizacao() {
                   setErrorRotacionarRodizio("");
                 }}
                 disabled={Boolean(rotacionandoRodizioId)}
-                className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-11 cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-5 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Cancelar
               </button>
@@ -2608,11 +3590,12 @@ export default function Organizacao() {
                 type="button"
                 onClick={confirmarRotacaoManual}
                 disabled={Boolean(rotacionandoRodizioId)}
-                className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#b7dc58] px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-11 cursor-pointer rounded-[9px] bg-[#b7dc58] px-5 text-sm font-bold text-[#111111] transition-all hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {rotacionandoRodizioId
-                  ? "Rotacionando..."
-                  : "Sim, rotacionar"}
+                <span className="inline-flex items-center gap-2">
+                  {rotacionandoRodizioId && <LoadingSpinner />}
+                  Sim, rotacionar
+                </span>
               </button>
             </div>
           </div>
@@ -2621,7 +3604,7 @@ export default function Organizacao() {
 
       {rodizioParaExcluir && (
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-[#111111]/50 px-5 py-8 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-[#111111]/40 px-5 py-8 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (
               e.target === e.currentTarget &&
@@ -2636,27 +3619,26 @@ export default function Organizacao() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="confirmar-exclusao-rodizio-titulo"
-            className="w-full max-w-[480px] rounded-[24px] border-2 border-[#111111] bg-white p-7 shadow-[10px_12px_0_#111111] sm:p-8"
+            className="w-full max-w-[480px] rounded-[24px] border-[1.5px] border-gray-300 bg-white p-7 shadow-xl sm:p-8"
           >
-            <div className="mb-6 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em]">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#ff6b5f]" />
+            <div className="mb-4 inline-flex items-center rounded-full bg-[#ff6b5f] px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-white">
               Excluir rodízio
             </div>
 
             <h2
               id="confirmar-exclusao-rodizio-titulo"
-              className="font-['Space_Grotesk',Arial,sans-serif] text-3xl font-bold tracking-[-0.04em]"
+              className="text-3xl font-bold tracking-[-0.04em]"
             >
               Excluir este rodízio?
             </h2>
 
-            <p className="mt-4 text-sm leading-relaxed text-[#686864]">
+            <p className="mt-4 text-sm font-medium leading-relaxed text-[#555555]">
               Esta ação excluirá permanentemente o rodízio, incluindo suas
               linhas, membros e funções associadas. Deseja continuar?
             </p>
 
             {errorExcluirRodizio && (
-              <div className="mt-5 rounded-lg border border-[#ff6b5f] bg-[#fff1ef] px-3 py-2 text-sm font-medium text-[#b9362d]">
+              <div className="mt-5 rounded-[10px] border border-[#ff6b5f]/60 bg-[#fff1ef] px-3.5 py-2.5 text-sm font-medium text-[#b9362d]">
                 {errorExcluirRodizio}
               </div>
             )}
@@ -2669,7 +3651,7 @@ export default function Organizacao() {
                   setErrorExcluirRodizio("");
                 }}
                 disabled={Boolean(excluindoRodizioId)}
-                className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-11 cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-5 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Cancelar
               </button>
@@ -2678,11 +3660,12 @@ export default function Organizacao() {
                 type="button"
                 onClick={confirmarExclusaoRodizio}
                 disabled={Boolean(excluindoRodizioId)}
-                className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#ff6b5f] px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-11 cursor-pointer rounded-[9px] bg-[#ff6b5f] px-5 text-sm font-bold text-white transition-colors hover:bg-[#e85a4f] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {excluindoRodizioId
-                  ? "Excluindo..."
-                  : "Sim, excluir rodízio"}
+                <span className="inline-flex items-center gap-2">
+                  {excluindoRodizioId && <LoadingSpinner />}
+                  Sim, excluir rodízio
+                </span>
               </button>
             </div>
           </div>
@@ -2691,7 +3674,7 @@ export default function Organizacao() {
 
       {rodizioSelecionado && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#111111]/50 px-5 py-8 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#111111]/40 px-5 py-8 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (
               e.target === e.currentTarget &&
@@ -2704,14 +3687,13 @@ export default function Organizacao() {
             }
           }}
         >
-          <div className="w-full max-w-[760px] rounded-[24px] border-2 border-[#111111] bg-white p-7 shadow-[10px_12px_0_#111111] sm:p-8">
+          <div className="w-full max-w-[760px] rounded-[24px] border-[1.5px] border-gray-300 bg-white p-7 shadow-xl sm:p-8">
             <div className="mb-7">
-              <div className="mb-5 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em]">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#8eb9ff]" />
+              <div className="mb-4 inline-flex items-center rounded-full bg-[#8eb9ff] px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-[#111111]">
                 Detalhes do rodízio
               </div>
 
-              <h2 className="font-['Space_Grotesk',Arial,sans-serif] text-4xl font-bold leading-[0.95] tracking-[-0.055em]">
+              <h2 className="text-3xl font-bold leading-[1.02] tracking-[-0.045em] sm:text-4xl">
                 Rotação
                 <br />
                 agendada.
@@ -2719,39 +3701,31 @@ export default function Organizacao() {
             </div>
 
             <div className="grid gap-5">
-              <section className="overflow-hidden rounded-[14px] border-2 border-[#111111]">
-                <div className="flex flex-col gap-3 border-b-2 border-[#111111] bg-[#f8f7f4] p-4 sm:flex-row sm:items-center sm:justify-between">
+              <section className="overflow-hidden rounded-[16px] border-[1.5px] border-gray-300">
+                <div className="flex flex-col gap-3 border-b border-[#deded9] bg-gray-50 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <h3 className="font-['Space_Grotesk',Arial,sans-serif] text-xl font-bold">
+                    <h3 className="text-xl font-bold tracking-[-0.03em]">
                       Pessoas e funções
                     </h3>
 
-                    <p className="mt-1 text-sm text-[#686864]">
-                      Adicione linhas e escolha os valores. Membros e funções podem se repetir.
+                    <p className="mt-1 text-sm font-medium text-[#555555]">
+                      Edite os valores da rotação. Membros e funções podem se repetir.
                     </p>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={adicionarLinhaAtribuicao}
-                    disabled={alterandoAtribuicoes}
-                    className="min-h-10 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#111111] px-4 text-sm font-bold text-white transition-all hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    + Adicionar linha
-                  </button>
                 </div>
 
                 {errorAtribuicoes && (
-                  <div className="m-4 rounded-lg border border-[#ff6b5f] bg-[#fff1ef] px-3 py-2 text-sm font-medium text-[#b9362d]">
+                  <div className="m-4 rounded-[10px] border border-[#ff6b5f]/60 bg-[#fff1ef] px-3.5 py-2.5 text-sm font-medium text-[#b9362d]">
                     {errorAtribuicoes}
                   </div>
                 )}
 
                 {rodizioSelecionado.atribuicoes?.length ? (
-                  <div className="overflow-x-auto">
+                  <>
+                    <div className="hidden overflow-x-auto sm:block">
                     <table className="w-full min-w-[600px] border-collapse">
                       <thead>
-                        <tr className="border-b border-[#deded9] text-left text-xs font-bold uppercase tracking-[0.08em] text-[#686864]">
+                        <tr className="border-b border-[#deded9] text-left text-xs font-bold uppercase tracking-[0.08em] text-[#555555]">
                           <th className="px-4 py-3">Função</th>
                           <th className="px-4 py-3">Membro</th>
                           <th className="w-[130px] px-4 py-3">Ação</th>
@@ -2766,36 +3740,23 @@ export default function Organizacao() {
                               className="border-b border-[#deded9] last:border-b-0"
                             >
                               <td className="px-4 py-3">
-                                <select
-                                  aria-label="Função da linha"
-                                  value={
-                                    atribuicao.funcao?._id ||
-                                    atribuicao.funcao ||
-                                    ""
-                                  }
-                                  disabled={alterandoAtribuicoes}
-                                  onChange={(e) =>
+                                <SeletorEditavel
+                                  id={`detalhe-funcao-${atribuicao._id}`}
+                                  valor={atribuicao.funcao?._id || atribuicao.funcao || ""}
+                                  opcoes={funcoes}
+                                  obterTexto={(funcao) => funcao.nome}
+                                  placeholder="Selecione uma função"
+                                  ariaLabel="Função da linha"
+                                  desabilitado={alterandoAtribuicoes}
+                                  aoAdicionar={abrirModalAdicionarFuncao}
+                                  aoSelecionar={(valor) =>
                                     atualizarCelulaAtribuicao(
                                       atribuicao._id,
                                       "funcaoId",
-                                      e.target.value
+                                      valor
                                     )
                                   }
-                                  className="w-full cursor-pointer rounded-[8px] border-2 border-[#111111] bg-white px-3 py-2 text-sm font-medium outline-none disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                  <option value="">
-                                    Sem função
-                                  </option>
-
-                                  {funcoes.map((funcao) => (
-                                    <option
-                                      key={funcao._id}
-                                      value={funcao._id}
-                                    >
-                                      {funcao.nome}
-                                    </option>
-                                  ))}
-                                </select>
+                                />
                                 {atribuicao.funcao && (
                                   <button
                                     type="button"
@@ -2807,7 +3768,7 @@ export default function Organizacao() {
                                       )
                                     }
                                     disabled={alterandoAtribuicoes}
-                                    className="mt-2 cursor-pointer text-xs font-bold text-[#b9362d] underline underline-offset-4 hover:no-underline disabled:cursor-not-allowed disabled:opacity-60"
+                                    className="mt-2 cursor-pointer text-xs font-semibold text-[#b9362d] hover:underline disabled:cursor-not-allowed disabled:opacity-60"
                                   >
                                     Remover função
                                   </button>
@@ -2815,41 +3776,29 @@ export default function Organizacao() {
                               </td>
 
                               <td className="px-4 py-3">
-                                <select
-                                  aria-label="Membro da linha"
-                                  value={
-                                    atribuicao.membro?._id ||
-                                    atribuicao.membro ||
-                                    ""
+                                <SeletorEditavel
+                                  id={`detalhe-membro-${atribuicao._id}`}
+                                  valor={atribuicao.membro?._id || atribuicao.membro || ""}
+                                  opcoes={membros}
+                                  obterTexto={(membro) =>
+                                    membro.usuario?.nome ||
+                                    membro.nome ||
+                                    membro.usuario?.email ||
+                                    membro.email ||
+                                    "Usuário"
                                   }
-                                  disabled={alterandoAtribuicoes}
-                                  onChange={(e) =>
+                                  placeholder="Selecione um membro"
+                                  ariaLabel="Membro da linha"
+                                  desabilitado={alterandoAtribuicoes}
+                                  aoAdicionar={abrirModalAdicionar}
+                                  aoSelecionar={(valor) =>
                                     atualizarCelulaAtribuicao(
                                       atribuicao._id,
                                       "membroId",
-                                      e.target.value
+                                      valor
                                     )
                                   }
-                                  className="w-full cursor-pointer rounded-[8px] border-2 border-[#111111] bg-white px-3 py-2 text-sm font-medium outline-none disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                  <option value="">
-                                    Sem membro
-                                  </option>
-
-                                  {membros.map((membro) => (
-                                    <option
-                                      key={membro._id}
-                                      value={membro._id}
-                                    >
-                                      {membro.usuario?.nome ||
-                                        membro.nome ||
-                                        membro.usuario
-                                          ?.email ||
-                                        membro.email ||
-                                        "Usuário"}
-                                    </option>
-                                  ))}
-                                </select>
+                                />
                                 {atribuicao.membro && (
                                   <button
                                     type="button"
@@ -2861,7 +3810,7 @@ export default function Organizacao() {
                                       )
                                     }
                                     disabled={alterandoAtribuicoes}
-                                    className="mt-2 cursor-pointer text-xs font-bold text-[#b9362d] underline underline-offset-4 hover:no-underline disabled:cursor-not-allowed disabled:opacity-60"
+                                    className="mt-2 cursor-pointer text-xs font-semibold text-[#b9362d] hover:underline disabled:cursor-not-allowed disabled:opacity-60"
                                   >
                                     Remover membro
                                   </button>
@@ -2877,7 +3826,7 @@ export default function Organizacao() {
                                     )
                                   }
                                   disabled={alterandoAtribuicoes}
-                                  className="cursor-pointer text-sm font-bold text-[#b9362d] underline underline-offset-4 hover:no-underline disabled:cursor-not-allowed disabled:opacity-60"
+                                  className="cursor-pointer text-sm font-semibold text-[#b9362d] hover:underline disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                   Remover linha
                                 </button>
@@ -2888,8 +3837,79 @@ export default function Organizacao() {
                       </tbody>
                     </table>
                   </div>
+                    <div className="space-y-3 p-3 sm:hidden">
+                      {rodizioSelecionado.atribuicoes.map((atribuicao) => (
+                        <article
+                          key={`mobile-${atribuicao._id}`}
+                          className="flex items-center gap-1 rounded-[12px] border border-gray-200 bg-white p-2"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <SeletorEditavel
+                              id={`detalhe-mobile-funcao-${atribuicao._id}`}
+                              className="relative min-w-0"
+                              compacto
+                              valor={atribuicao.funcao?._id || atribuicao.funcao || ""}
+                              opcoes={funcoes}
+                              obterTexto={(funcao) => funcao.nome}
+                              placeholder="Selecione uma função"
+                              ariaLabel="Função da linha"
+                              desabilitado={alterandoAtribuicoes}
+                              aoAdicionar={abrirModalAdicionarFuncao}
+                              aoSelecionar={(valor) =>
+                                atualizarCelulaAtribuicao(
+                                  atribuicao._id,
+                                  "funcaoId",
+                                  valor
+                                )
+                              }
+                            />
+                          </div>
+
+                          <div className="min-w-0 flex-1">
+                            <SeletorEditavel
+                              id={`detalhe-mobile-membro-${atribuicao._id}`}
+                              className="relative min-w-0"
+                              compacto
+                              valor={atribuicao.membro?._id || atribuicao.membro || ""}
+                              opcoes={membros}
+                              obterTexto={(membro) =>
+                                membro.usuario?.nome ||
+                                membro.nome ||
+                                membro.usuario?.email ||
+                                membro.email ||
+                                "Usuário"
+                              }
+                              placeholder="Selecione um membro"
+                              ariaLabel="Membro da linha"
+                              desabilitado={alterandoAtribuicoes}
+                              aoAdicionar={abrirModalAdicionar}
+                              aoSelecionar={(valor) =>
+                                atualizarCelulaAtribuicao(
+                                  atribuicao._id,
+                                  "membroId",
+                                  valor
+                                )
+                              }
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              removerLinhaAtribuicao(atribuicao._id)
+                            }
+                            disabled={alterandoAtribuicoes}
+                            aria-label="Remover linha de rodízio"
+                            title="Remover linha"
+                            className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-[9px] text-[#b9362d] transition-colors hover:bg-[#fff1ef] disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        </article>
+                      ))}
+                    </div>
+                  </>
                 ) : (
-                  <p className="px-4 py-5 text-sm text-[#686864]">
+                  <p className="px-4 py-5 text-sm font-medium text-[#555555]">
                     Ainda não há linhas. Adicione uma para começar a montar o rodízio.
                   </p>
                 )}
@@ -2915,7 +3935,7 @@ export default function Organizacao() {
                       setCicloEditado(e.target.value)
                     }
                     disabled={salvandoDetalhesRodizio}
-                    className="w-full cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-3 py-3 text-sm font-medium outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                    className="w-full cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-3 text-sm font-medium outline-none transition-colors focus:border-sky-600 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <option value="Diário">Diário</option>
                     <option value="Semanal">Semanal</option>
@@ -2941,7 +3961,7 @@ export default function Organizacao() {
                       setDataInicioEditada(e.target.value)
                     }
                     disabled={salvandoDetalhesRodizio}
-                    className="w-full rounded-[9px] border-2 border-[#111111] bg-white px-3 py-3 text-sm font-medium outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                    className="w-full cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-2.5 text-sm font-medium text-[#111111] outline-none transition-all [color-scheme:light] focus:border-sky-600 focus:ring-2 focus:ring-sky-100 disabled:cursor-not-allowed disabled:opacity-60 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:rounded-md [&::-webkit-calendar-picker-indicator]:p-1 [&::-webkit-calendar-picker-indicator]:opacity-75 hover:[&::-webkit-calendar-picker-indicator]:bg-sky-100 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
                   />
                 </div>
 
@@ -2961,12 +3981,12 @@ export default function Organizacao() {
                       setDataFimEditada(e.target.value)
                     }
                     disabled={salvandoDetalhesRodizio}
-                    className="w-full rounded-[9px] border-2 border-[#111111] bg-white px-3 py-3 text-sm font-medium outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                    className="w-full cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-2.5 text-sm font-medium text-[#111111] outline-none transition-all [color-scheme:light] focus:border-sky-600 focus:ring-2 focus:ring-sky-100 disabled:cursor-not-allowed disabled:opacity-60 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:rounded-md [&::-webkit-calendar-picker-indicator]:p-1 [&::-webkit-calendar-picker-indicator]:opacity-75 hover:[&::-webkit-calendar-picker-indicator]:bg-sky-100 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
                   />
                 </div>
 
                 {errorDetalhesRodizio && (
-                  <div className="rounded-lg border border-[#ff6b5f] bg-[#fff1ef] px-3 py-2 text-sm font-medium text-[#b9362d] sm:col-span-3">
+                  <div className="rounded-[10px] border border-[#ff6b5f]/60 bg-[#fff1ef] px-3.5 py-2.5 text-sm font-medium text-[#b9362d] sm:col-span-3">
                     {errorDetalhesRodizio}
                   </div>
                 )}
@@ -2985,7 +4005,7 @@ export default function Organizacao() {
                   alterandoAtribuicoes ||
                   salvandoDetalhesRodizio
                 }
-                className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-white px-5 font-bold text-[#111111] transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111]"
+                className="min-h-11 cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-5 text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Fechar
               </button>
@@ -2996,11 +4016,12 @@ export default function Organizacao() {
                   salvandoDetalhesRodizio ||
                   alterandoAtribuicoes
                 }
-                className="min-h-12 cursor-pointer rounded-[9px] border-2 border-[#111111] bg-[#111111] px-5 font-bold text-white transition-all duration-200 hover:-translate-y-1 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-11 cursor-pointer rounded-[9px] bg-sky-600 px-5 text-sm font-bold text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {salvandoDetalhesRodizio
-                  ? "Salvando..."
-                  : "Salvar alterações"}
+                <span className="inline-flex items-center gap-2">
+                  {salvandoDetalhesRodizio && <LoadingSpinner />}
+                  Salvar alterações
+                </span>
               </button>
             </div>
           </div>

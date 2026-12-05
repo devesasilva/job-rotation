@@ -1,6 +1,9 @@
 import React, { useEffect, useState, useRef } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
+import AppHeader from "../components/AppHeader";
+import Skeleton, { LoadingSpinner } from "../components/Skeleton";
+import { useNotifications } from "../contexts/NotificationContext";
 import {
   obterAvatar,
   cadastrarAvatar,
@@ -14,12 +17,15 @@ const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 export default function Perfil() {
   const navigate = useNavigate();
+  const { adicionarToast } = useNotifications();
   const fileInputRef = useRef(null);
 
   const [usuario, setUsuario] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [fotoCarregadaUrl, setFotoCarregadaUrl] = useState(null);
+  const [fotoFalhouUrl, setFotoFalhouUrl] = useState(null);
 
   // Foto persistida e prévia
   const [avatarPersistido, setAvatarPersistido] = useState(null); // { avatarUrl, contentType, size, updatedAt }
@@ -32,8 +38,6 @@ export default function Perfil() {
 
   // Modais e feedbacks
   const [modalExcluirAberto, setModalExcluirAberto] = useState(false);
-  const [mensagemSucesso, setMensagemSucesso] = useState("");
-  const [mensagemErro, setMensagemErro] = useState("");
 
   // Logout
   const [saindo, setSaindo] = useState(false);
@@ -53,7 +57,6 @@ export default function Perfil() {
 
   const carregarPerfil = async () => {
     setLoading(true);
-    setMensagemErro("");
 
     try {
       const token = localStorage.getItem("token");
@@ -92,8 +95,9 @@ export default function Perfil() {
         navigate("/login");
         return;
       }
-      setMensagemErro(
-        error.response?.data?.mensagem || "Não foi possível carregar o perfil."
+      adicionarToast(
+        error.response?.data?.mensagem || "Não foi possível carregar o perfil.",
+        "erro"
       );
     } finally {
       setLoading(false);
@@ -122,18 +126,21 @@ export default function Perfil() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    setMensagemErro("");
-    setMensagemSucesso("");
-
     // Validação imediata no navegador
     if (!ACCEPTED_TYPES.includes(file.type)) {
-      setMensagemErro("Formato não suportado. Por favor, envie uma imagem JPEG, PNG ou WebP.");
+      adicionarToast(
+        "Formato não suportado. Por favor, envie uma imagem JPEG, PNG ou WebP.",
+        "erro"
+      );
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
 
     if (file.size > MAX_FILE_SIZE_BYTES) {
-      setMensagemErro("A imagem selecionada excede o limite máximo permitido de 5 MB.");
+      adicionarToast(
+        "A imagem selecionada excede o limite máximo permitido de 5 MB.",
+        "erro"
+      );
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
@@ -153,7 +160,6 @@ export default function Perfil() {
     }
     setArquivoSelecionado(null);
     setPreviewUrl(null);
-    setMensagemErro("");
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -162,13 +168,11 @@ export default function Perfil() {
   const handleSalvarFoto = async () => {
     if (!arquivoSelecionado) return;
     if (!storageAvailable) {
-      setMensagemErro("O serviço de fotos está desabilitado no momento.");
+      adicionarToast("O serviço de fotos está desabilitado no momento.", "erro");
       return;
     }
 
     setSaving(true);
-    setMensagemErro("");
-    setMensagemSucesso("");
 
     try {
       let resultado;
@@ -193,13 +197,13 @@ export default function Perfil() {
       }
 
       setAvatarPersistido(resultado.avatar || resultado);
-      setMensagemSucesso("Foto de perfil atualizada com sucesso!");
+      adicionarToast("Foto de perfil atualizada com sucesso!");
       handleCancelarSelecao();
     } catch (error) {
       const msg =
         error.response?.data?.mensagem ||
         "Não foi possível salvar a foto de perfil.";
-      setMensagemErro(msg);
+      adicionarToast(msg, "erro");
     } finally {
       setSaving(false);
     }
@@ -207,18 +211,18 @@ export default function Perfil() {
 
   const handleConfirmarExclusao = async () => {
     setDeleting(true);
-    setMensagemErro("");
-    setMensagemSucesso("");
 
     try {
       await excluirAvatar();
       setAvatarPersistido(null);
       handleCancelarSelecao();
       setModalExcluirAberto(false);
-      setMensagemSucesso("Foto de perfil removida com sucesso!");
+      adicionarToast("Foto de perfil removida com sucesso!");
     } catch (error) {
-      setMensagemErro(
-        error.response?.data?.mensagem || "Não foi possível remover a foto."
+      adicionarToast(
+        error.response?.data?.mensagem ||
+          "Não foi possível remover a foto.",
+        "erro"
       );
     } finally {
       setDeleting(false);
@@ -250,145 +254,127 @@ export default function Perfil() {
   };
 
   const fotoExibida = previewUrl || avatarPersistido?.avatarUrl;
+  const fotoCarregada = fotoCarregadaUrl === fotoExibida;
+  const fotoFalhou = fotoFalhouUrl === fotoExibida;
 
   return (
-    <div className="min-h-screen bg-[#f3f0e6] text-[#111111]">
-      {/* HEADER */}
-      <header className="sticky top-0 z-30 border-b-2 border-[#111111] bg-white/95 backdrop-blur-[10px]">
-        <div className="mx-auto flex h-[72px] w-[min(1160px,calc(100%-40px))] items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => navigate("/main")}
-              className="flex items-center gap-2 rounded-[9px] border-2 border-[#111111] bg-white px-3 py-1.5 text-xs font-bold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[2px_2px_0_#111111]"
-              title="Voltar para Minhas Organizações"
-            >
-              ← Painel
-            </button>
-            <span className="font-['Space_Grotesk',Arial,sans-serif] text-base font-bold tracking-tight sm:text-lg">
-              JOB ROTATION
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="hidden text-right sm:block">
-              <p className="text-xs font-bold text-[#111111]">
-                {usuario?.nome || "Usuário"}
-              </p>
-              <p className="text-[11px] text-[#686864]">{usuario?.email}</p>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              disabled={saindo}
-              title="Sair da conta"
-              className="flex h-[38px] cursor-pointer items-center gap-2 rounded-[9px] border-2 border-[#111111] bg-white px-3 text-xs font-bold text-[#b9362d] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#fff1ef] hover:shadow-[2px_2px_0_#111111] disabled:opacity-60"
-            >
-              {saindo ? "Saindo..." : "Sair"}
-            </button>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen bg-white font-['DM_Sans',Arial,sans-serif] text-[#111111] text-base leading-[1.5]">
+      <AppHeader
+        usuario={usuario}
+        saindo={saindo}
+        onLogout={handleLogout}
+        showNotifications={false}
+        subtitle={usuario?.email || "Minha conta"}
+        backTo="/main"
+        backLabel="Painel"
+        backBorderless
+      />
 
       {/* CONTEÚDO PRINCIPAL */}
-      <main className="mx-auto w-[min(800px,calc(100%-40px))] py-10 sm:py-14">
+      <main className="mx-auto w-[min(800px,calc(100%-40px))] py-12 sm:py-16 max-[620px]:w-[min(calc(100%-28px),800px)]">
         {/* TÍTULO */}
         <section className="mb-8">
-          <div className="mb-2 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em]">
+          <div className="mb-3 inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.12em]">
             <span className="h-2.5 w-2.5 rounded-full bg-[#ffd84d]" />
             Configurações da conta
           </div>
 
-          <h1 className="font-['Space_Grotesk',Arial,sans-serif] text-[clamp(32px,5vw,52px)] font-bold leading-tight tracking-[-0.04em]">
-            Meu Perfil.
+          <h1 className="text-[clamp(36px,5vw,56px)] font-bold leading-[0.98] tracking-[-0.055em]">
+            Meu{" "}
+            <span className="relative inline z-[1] after:content-[''] after:absolute after:z-[-1] after:left-[-5px] after:right-[-5px] after:bottom-[2px] after:h-3.5 after:bg-[#ffd84d] after:rotate-[-1.2deg]">
+              Perfil.
+            </span>
           </h1>
-          <p className="mt-2 text-base text-[#686864]">
+          <p className="mt-4 text-base font-medium text-[#555555]">
             Gerencie sua foto de perfil armazenada de forma segura na nuvem.
           </p>
         </section>
-
-        {/* FEEDBACK DE SUCESSO */}
-        {mensagemSucesso && (
-          <div
-            role="alert"
-            className="mb-6 rounded-[12px] border-2 border-[#111111] bg-[#dff5b5] px-4 py-3 text-sm font-bold text-[#111111] shadow-[4px_4px_0_#111111]"
-          >
-            ✓ {mensagemSucesso}
-          </div>
-        )}
-
-        {/* FEEDBACK DE ERRO */}
-        {mensagemErro && (
-          <div
-            role="alert"
-            className="mb-6 rounded-[12px] border-2 border-[#ff6b5f] bg-[#fff1ef] px-4 py-3 text-sm font-medium text-[#b9362d]"
-          >
-            ✕ {mensagemErro}
-          </div>
-        )}
 
         {/* AVISO DE STORAGE DESABILITADO */}
         {!storageAvailable && (
           <div
             role="alert"
-            className="mb-6 rounded-[14px] border-2 border-[#111111] bg-[#ffe082] p-4 text-[#111111] shadow-[4px_4px_0_#111111]"
+            className="mb-6 rounded-[14px] border-[1.5px] border-[#ffd84d] bg-[#fffbeb] p-4 text-[#111111]"
           >
             <div>
               <p className="font-bold">Armazenamento em nuvem temporariamente indisponível</p>
-              <p className="mt-1 text-xs text-[#424242]">
+              <p className="mt-1 text-xs font-medium text-[#555555]">
                 {storageReason ||
-                  "A conexão com o Azure Blob Storage não está configurada ou está offline. O envio e a alteração de fotos de perfil foram desabilitados temporariamente."}
+                  "A conexão com o serviço de upload de imagens não está configurada ou está offline. O envio e a alteração de fotos de perfil foram desabilitados temporariamente."}
               </p>
             </div>
           </div>
         )}
 
         {/* CARD PRINCIPAL */}
-        <div className="rounded-[18px] border-2 border-[#111111] bg-white p-6 shadow-[5px_5px_0_#111111] sm:p-8">
+        <div className="rounded-[24px] border-[1.5px] border-gray-300 bg-white p-6 shadow-sm sm:p-8">
           {loading ? (
-            <div className="flex min-h-[220px] items-center justify-center">
-              <p className="font-semibold text-[#686864]">Carregando dados do perfil...</p>
+            <div className="flex min-h-[220px] flex-col gap-8 md:flex-row md:items-start">
+              <div className="flex flex-col items-center gap-4 sm:flex-shrink-0">
+                <Skeleton className="h-32 w-32 rounded-full" />
+                <Skeleton className="h-4 w-28" />
+              </div>
+              <div className="flex flex-1 flex-col gap-5">
+                <div className="w-full">
+                  <Skeleton className="h-6 w-40" />
+                  <Skeleton className="mt-2 h-4 w-52" />
+                </div>
+                <Skeleton className="h-px w-full" />
+                <Skeleton className="h-4 w-36" />
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-8 w-40" />
+              </div>
             </div>
           ) : (
             <div className="flex flex-col gap-8 md:flex-row md:items-start">
               {/* ÁREA DA FOTO / AVATAR */}
               <div className="flex flex-col items-center gap-4 sm:flex-shrink-0">
                 <div className="relative">
-                  {fotoExibida ? (
-                    <img
-                      src={fotoExibida}
-                      alt={`Foto de perfil de ${usuario?.nome || "usuário"}`}
-                      onError={renovarSasUrl}
-                      className="h-32 w-32 rounded-full border-4 border-[#111111] object-cover shadow-[4px_4px_0_#111111]"
-                    />
+                  {fotoExibida && !fotoFalhou ? (
+                    <>
+                      {!fotoCarregada && (
+                        <Skeleton className="absolute inset-0 z-0 h-32 w-32 rounded-full" />
+                      )}
+                      <img
+                        src={fotoExibida}
+                        alt={`Foto de perfil de ${usuario?.nome || "usuário"}`}
+                        onLoad={() => setFotoCarregadaUrl(fotoExibida)}
+                        onError={() => {
+                          setFotoFalhouUrl(fotoExibida);
+                          renovarSasUrl();
+                        }}
+                        className={`relative z-10 h-32 w-32 rounded-full border-2 border-gray-200 object-cover shadow-sm ${
+                          fotoCarregada ? "" : "invisible"
+                        }`}
+                      />
+                    </>
                   ) : (
                     <div
                       role="img"
                       aria-label={`Avatar com iniciais de ${usuario?.nome || "usuário"}`}
-                      className="grid h-32 w-32 place-items-center rounded-full border-4 border-[#111111] bg-[#ffd84d] font-['Space_Grotesk',Arial,sans-serif] text-4xl font-bold shadow-[4px_4px_0_#111111]"
+                      className="grid h-32 w-32 place-items-center rounded-full bg-[#ffd84d] text-4xl font-bold text-[#111111] ring-1 ring-gray-300"
                     >
                       {obterIniciais(usuario?.nome)}
                     </div>
                   )}
 
                   {previewUrl && (
-                    <span className="absolute -bottom-2 -right-2 rounded-full border-2 border-[#111111] bg-[#ff6b5f] px-2 py-0.5 text-[10px] font-bold text-white shadow-[2px_2px_0_#111111]">
+                    <span className="absolute -bottom-1 -right-1 rounded-full bg-[#ff6b5f] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm">
                       Prévia
                     </span>
                   )}
                 </div>
 
                 <div className="text-center">
-                  <p className="text-xs font-semibold text-[#686864]">
+                  <p className="text-xs font-semibold text-[#555555]">
                     {previewUrl
                       ? "Prévia selecionada"
                       : avatarPersistido?.avatarUrl
-                      ? "Foto ativa salva no Azure"
+                      ? "Foto salva"
                       : "Sem foto cadastrada"}
                   </p>
                   {avatarPersistido?.updatedAt && !previewUrl && (
-                    <p className="text-[10px] text-[#9e9e9e]">
+                    <p className="mt-0.5 text-[11px] text-[#777777]">
                       Atualizada em:{" "}
                       {new Date(avatarPersistido.updatedAt).toLocaleDateString("pt-BR")}
                     </p>
@@ -399,13 +385,13 @@ export default function Perfil() {
               {/* CONTROLES E FORMULÁRIO */}
               <div className="flex flex-1 flex-col gap-5">
                 <div>
-                  <h2 className="font-['Space_Grotesk',Arial,sans-serif] text-xl font-bold">
+                  <h2 className="text-xl font-bold tracking-[-0.03em] text-[#111111]">
                     {usuario?.nome || "Usuário"}
                   </h2>
-                  <p className="text-sm text-[#686864]">{usuario?.email}</p>
+                  <p className="text-sm font-medium text-[#555555]">{usuario?.email}</p>
                 </div>
 
-                <hr className="border-t-2 border-[#f0f0ed]" />
+                <hr className="border-t border-[#deded9]" />
 
                 {/* SELETOR DE IMAGEM */}
                 <div className="flex flex-col gap-2">
@@ -423,10 +409,10 @@ export default function Perfil() {
                     accept="image/jpeg,image/png,image/webp"
                     disabled={!storageAvailable || saving || deleting}
                     onChange={handleFileChange}
-                    className="block w-full cursor-pointer text-xs text-[#686864] file:mr-4 file:rounded-[9px] file:border-2 file:border-[#111111] file:bg-[#ffd84d] file:px-4 file:py-2 file:text-xs file:font-bold file:text-[#111111] hover:file:bg-[#ffe270] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="block w-full cursor-pointer text-xs font-medium text-[#555555] file:mr-4 file:cursor-pointer file:rounded-[9px] file:border-0 file:bg-sky-100 file:px-4 file:py-2.5 file:text-xs file:font-bold file:text-sky-700 hover:file:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-50"
                   />
 
-                  <p className="text-[11px] text-[#686864]">
+                  <p className="text-[11px] font-medium text-[#555555]">
                     Formatos aceitos: <strong>JPEG, PNG ou WebP</strong>. Tamanho máximo:{" "}
                     <strong>5 MB</strong>.
                   </p>
@@ -441,23 +427,19 @@ export default function Perfil() {
                         type="button"
                         onClick={handleSalvarFoto}
                         disabled={saving || !storageAvailable}
-                        className="flex items-center gap-2 rounded-[10px] border-2 border-[#111111] bg-[#dff5b5] px-4 py-2 text-xs font-bold text-[#111111] shadow-[3px_3px_0_#111111] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                        className="flex cursor-pointer items-center gap-2 rounded-[9px] bg-sky-600 px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
                       >
-                        {saving ? (
-                          <>
-                            <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-[#111111] border-t-transparent" />
-                            Enviando para Azure...
-                          </>
-                        ) : (
-                          <>Salvar foto</>
-                        )}
+                        <span className="inline-flex items-center gap-2">
+                          {saving && <LoadingSpinner />}
+                          Salvar foto
+                        </span>
                       </button>
 
                       <button
                         type="button"
                         onClick={handleCancelarSelecao}
                         disabled={saving}
-                        className="rounded-[10px] border-2 border-[#111111] bg-white px-4 py-2 text-xs font-bold text-[#111111] shadow-[3px_3px_0_#111111] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[4px_4px_0_#111111] disabled:cursor-not-allowed disabled:opacity-60"
+                        className="cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#111111] transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         Cancelar
                       </button>
@@ -470,9 +452,12 @@ export default function Perfil() {
                       type="button"
                       onClick={() => setModalExcluirAberto(true)}
                       disabled={deleting || !storageAvailable}
-                      className="rounded-[10px] border-2 border-[#ff6b5f] bg-[#fff1ef] px-4 py-2 text-xs font-bold text-[#b9362d] shadow-[3px_3px_0_#ff6b5f] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#ffe4e1] disabled:cursor-not-allowed disabled:opacity-60"
+                      className="cursor-pointer rounded-[9px] border-[1.5px] border-[#ff6b5f]/50 bg-[#fff1ef] px-4 py-2.5 text-xs font-bold text-[#b9362d] transition-colors hover:bg-[#ffe4e1] disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      {deleting ? "Removendo..." : "Remover foto"}
+                      <span className="inline-flex items-center gap-2">
+                        {deleting && <LoadingSpinner />}
+                        Remover foto
+                      </span>
                     </button>
                   )}
                 </div>
@@ -488,27 +473,31 @@ export default function Perfil() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="titulo-modal-excluir"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/40 p-4 backdrop-blur-[2px]"
         >
-          <div className="w-full max-w-[420px] rounded-[18px] border-2 border-[#111111] bg-white p-6 shadow-[6px_6px_0_#111111]">
+          <div className="w-full max-w-[440px] rounded-[24px] border-[1.5px] border-gray-300 bg-white p-7 shadow-xl">
+            <div className="mb-4 inline-flex items-center rounded-full bg-[#ff6b5f] px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-white">
+              Excluir foto
+            </div>
+
             <h3
               id="titulo-modal-excluir"
-              className="font-['Space_Grotesk',Arial,sans-serif] text-lg font-bold text-[#111111]"
+              className="text-2xl font-bold tracking-[-0.04em] text-[#111111]"
             >
               Remover foto de perfil?
             </h3>
 
-            <p className="mt-2 text-xs leading-relaxed text-[#686864]">
-              Esta ação excluirá permanentemente o arquivo do Azure Blob Storage e sua conta
+            <p className="mt-3 text-sm font-medium leading-relaxed text-[#555555]">
+              Esta ação excluirá permanentemente o arquivo e sua conta
               voltará a exibir o avatar com suas iniciais. Deseja continuar?
             </p>
 
-            <div className="mt-6 flex justify-end gap-3">
+            <div className="mt-7 flex justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setModalExcluirAberto(false)}
                 disabled={deleting}
-                className="rounded-[9px] border-2 border-[#111111] bg-white px-4 py-2 text-xs font-bold text-[#111111] shadow-[2px_2px_0_#111111] hover:-translate-y-0.5 disabled:opacity-50"
+                className="cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#111111] transition-colors hover:bg-gray-50 disabled:opacity-50"
               >
                 Cancelar
               </button>
@@ -517,9 +506,12 @@ export default function Perfil() {
                 type="button"
                 onClick={handleConfirmarExclusao}
                 disabled={deleting}
-                className="rounded-[9px] border-2 border-[#111111] bg-[#ff6b5f] px-4 py-2 text-xs font-bold text-white shadow-[2px_2px_0_#111111] hover:-translate-y-0.5 disabled:opacity-50"
+                className="cursor-pointer rounded-[9px] bg-[#ff6b5f] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#e85a4f] disabled:opacity-50"
               >
-                {deleting ? "Excluindo..." : "Sim, remover"}
+                <span className="inline-flex items-center gap-2">
+                  {deleting && <LoadingSpinner />}
+                  Sim, remover
+                </span>
               </button>
             </div>
           </div>

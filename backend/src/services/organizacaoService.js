@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Organizacao = require('../models/Organizacao');
 const MembroOrganizacao = require('../models/MembroOrganizacao');
+const avatarService = require('./avatarService');
 const Usuario = require('../models/Usuario');
 
 const criarOrganizacao = async (nome, usuarioId) => {
@@ -186,11 +187,26 @@ const listarMembros = async (
     usuarioId
   );
 
-  return await MembroOrganizacao.find({
+  const membros = await MembroOrganizacao.find({
     organizacao: organizacaoId,
   })
-    .populate('usuario', 'nome email')
+    .populate('usuario', 'nome email avatar')
     .exec();
+
+  return await Promise.all(
+    membros.map(async membro => {
+      const dados = membro.toObject();
+
+      if (dados.usuario) {
+        dados.usuario.avatarUrl = await avatarService.obterUrlAvatar(
+          dados.usuario
+        );
+        delete dados.usuario.avatar;
+      }
+
+      return dados;
+    })
+  );
 };
 
 const editarMembro = async (

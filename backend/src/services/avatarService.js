@@ -90,6 +90,24 @@ const getAvatarStatus = async () => {
   return await checkAzureStorageAvailability();
 };
 
+const obterUrlAvatar = async (usuario) => {
+  const blobName = usuario?.avatar?.blobName;
+
+  if (!blobName) {
+    return null;
+  }
+
+  try {
+    return await generateBlobReadSasUrl(blobName);
+  } catch (error) {
+    console.warn(
+      "Não foi possível gerar a URL do avatar do usuário:",
+      error.message
+    );
+    return null;
+  }
+};
+
 const consultarAvatar = async (userId) => {
   const usuario = await Usuario.findById(userId).select("avatar nome email");
   if (!usuario) {
@@ -297,6 +315,7 @@ const excluirAvatar = async (userId) => {
 module.exports = {
   validateImageFile,
   getAvatarStatus,
+  obterUrlAvatar,
   consultarAvatar,
   cadastrarAvatar,
   substituirAvatar,

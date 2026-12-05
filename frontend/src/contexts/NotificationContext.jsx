@@ -64,6 +64,17 @@ export function NotificationProvider({ children }) {
     );
   }, []);
 
+  const adicionarToast = useCallback((mensagem, tipo = "sucesso", titulo) => {
+    const id = `acao-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const notificacao = {
+      titulo: titulo || (tipo === "erro" ? "Erro" : "Ação concluída"),
+      mensagem,
+      tipo,
+    };
+    setToasts((atuais) => [...atuais, { id, notificacao }]);
+    setTimeout(() => removerToast(id), 5000);
+  }, [removerToast]);
+
   const atualizar = useCallback(async (pagina = 1) => {
     const token = localStorage.getItem("token");
 
@@ -313,6 +324,7 @@ export function NotificationProvider({ children }) {
     marcarComoLida,
     marcarTodasComoLidas,
     limparTodas,
+    adicionarToast,
   };
 
   return (
