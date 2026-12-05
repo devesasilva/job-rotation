@@ -10,20 +10,65 @@
 
 input[type="datetime-local"] {
   color-scheme: light;
+  accent-color: #0284c7;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+input[type="datetime-local"]::-webkit-datetime-edit {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  color: #111827;
+}
+
+input[type="datetime-local"]::-webkit-datetime-edit-fields-wrapper {
+  padding: 0;
+}
+
+input[type="datetime-local"]::-webkit-datetime-edit-text {
+  padding: 0 0.12rem;
+  color: #64748b;
+}
+
+input[type="datetime-local"]::-webkit-datetime-edit-month-field,
+input[type="datetime-local"]::-webkit-datetime-edit-day-field,
+input[type="datetime-local"]::-webkit-datetime-edit-year-field,
+input[type="datetime-local"]::-webkit-datetime-edit-hour-field,
+input[type="datetime-local"]::-webkit-datetime-edit-minute-field,
+input[type="datetime-local"]::-webkit-datetime-edit-ampm-field {
+  border-radius: 4px;
+  padding: 2px 3px;
+  color: #111827;
+}
+
+input[type="datetime-local"]::-webkit-datetime-edit-month-field:focus,
+input[type="datetime-local"]::-webkit-datetime-edit-day-field:focus,
+input[type="datetime-local"]::-webkit-datetime-edit-year-field:focus,
+input[type="datetime-local"]::-webkit-datetime-edit-hour-field:focus,
+input[type="datetime-local"]::-webkit-datetime-edit-minute-field:focus,
+input[type="datetime-local"]::-webkit-datetime-edit-ampm-field:focus {
+  background-color: #0284c7;
+  color: #ffffff;
+  outline: none;
 }
 
 input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   cursor: pointer;
-  border-radius: 6px;
-  padding: 5px;
-  background-color: #eff6ff;
-  opacity: 0.9;
-  transition: background-color 160ms ease, opacity 160ms ease;
+  border-radius: 8px;
+  padding: 6px;
+  background-color: #f0f9ff;
+  opacity: 1;
+  transition: background-color 160ms ease;
 }
 
 input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover {
   background-color: #dbeafe;
-  opacity: 1;
+}
+
+input[type="datetime-local"]::selection {
+  background-color: #0284c7;
+  color: #ffffff;
 }
 
 @keyframes home-character-float {

@@ -7,6 +7,9 @@ import {
   Calendar,
   CalendarCheck,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -414,6 +417,347 @@ function SeletorCicloRodizio({ valor, aoAlterar }) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function SeletorDataHora({ id, valor, aoAlterar, placeholder }) {
+  const [aberto, setAberto] = useState(false);
+  const [mesExibido, setMesExibido] = useState(new Date());
+  const [hora, setHora] = useState("00");
+  const [minuto, setMinuto] = useState("00");
+  const [posicao, setPosicao] = useState(null);
+  const seletorRef = useRef(null);
+  const painelRef = useRef(null);
+  const horaSelecionadaRef = useRef(null);
+  const minutoSelecionadoRef = useRef(null);
+  const [dataSelecionada, horarioSelecionado] = valor
+    ? valor.split("T")
+    : ["", ""];
+  const [anoSelecionado, mesSelecionado, diaSelecionado] =
+    dataSelecionada.split("-").map(Number);
+  const dataValida =
+    anoSelecionado && mesSelecionado && diaSelecionado
+      ? new Date(anoSelecionado, mesSelecionado - 1, diaSelecionado)
+      : null;
+  const diaAtual = new Date();
+  const dataFormatada = dataValida
+    ? `${String(diaSelecionado).padStart(2, "0")}/${String(
+        mesSelecionado
+      ).padStart(2, "0")}/${anoSelecionado}`
+    : "";
+  const horaFormatada = horarioSelecionado || `${hora}:${minuto}`;
+  const rotulo = dataValida
+    ? `${dataFormatada} · ${horaFormatada}`
+    : placeholder;
+  const primeiroDiaMes = new Date(
+    mesExibido.getFullYear(),
+    mesExibido.getMonth(),
+    1
+  );
+  const diasNoMes = new Date(
+    mesExibido.getFullYear(),
+    mesExibido.getMonth() + 1,
+    0
+  ).getDate();
+  const quantidadeDias = Math.ceil(
+    (primeiroDiaMes.getDay() + diasNoMes) / 7
+  ) * 7;
+  const diasCalendario = Array.from({ length: quantidadeDias }, (_, indice) =>
+    new Date(
+      mesExibido.getFullYear(),
+      mesExibido.getMonth(),
+      indice - primeiroDiaMes.getDay() + 1
+    )
+  );
+
+  const formatarDataLocal = (data) =>
+    `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(
+      2,
+      "0"
+    )}-${String(data.getDate()).padStart(2, "0")}`;
+
+  const abrirSeletor = () => {
+    const dataInicial = dataValida || new Date();
+    setMesExibido(
+      new Date(dataInicial.getFullYear(), dataInicial.getMonth(), 1)
+    );
+    if (horarioSelecionado) {
+      const [horaAtual, minutoAtual] = horarioSelecionado.split(":");
+      setHora(horaAtual);
+      setMinuto(minutoAtual);
+    } else {
+      setHora("00");
+      setMinuto("00");
+    }
+    setAberto(true);
+  };
+
+  useEffect(() => {
+    if (!aberto) {
+      setPosicao(null);
+      return undefined;
+    }
+
+    const atualizarPosicao = () => {
+      const campo = seletorRef.current;
+      if (!campo) {
+        return;
+      }
+
+      const retangulo = campo.getBoundingClientRect();
+      const largura = Math.min(500, window.innerWidth - 16);
+      const esquerda = Math.max(
+        8,
+        Math.min(retangulo.left, window.innerWidth - largura - 8)
+      );
+
+      setPosicao({
+        left: esquerda,
+        top: retangulo.bottom + 6,
+        width: largura,
+        maxHeight: Math.max(
+          120,
+          window.innerHeight - retangulo.bottom - 16
+        ),
+      });
+    };
+    const fecharSeExterno = (evento) => {
+      if (
+        !seletorRef.current?.contains(evento.target) &&
+        !painelRef.current?.contains(evento.target)
+      ) {
+        setAberto(false);
+      }
+    };
+    const fecharComEscape = (evento) => {
+      if (evento.key === "Escape") {
+        setAberto(false);
+      }
+    };
+
+    atualizarPosicao();
+    document.addEventListener("mousedown", fecharSeExterno);
+    document.addEventListener("keydown", fecharComEscape);
+    window.addEventListener("resize", atualizarPosicao);
+    window.addEventListener("scroll", atualizarPosicao, true);
+    return () => {
+      document.removeEventListener("mousedown", fecharSeExterno);
+      document.removeEventListener("keydown", fecharComEscape);
+      window.removeEventListener("resize", atualizarPosicao);
+      window.removeEventListener("scroll", atualizarPosicao, true);
+    };
+  }, [aberto]);
+
+  useEffect(() => {
+    if (aberto) {
+      horaSelecionadaRef.current?.scrollIntoView({ block: "center" });
+      minutoSelecionadoRef.current?.scrollIntoView({ block: "center" });
+    }
+  }, [aberto, hora, minuto]);
+
+  const selecionarData = (data) => {
+    aoAlterar(`${formatarDataLocal(data)}T${hora}:${minuto}`);
+  };
+
+  const selecionarHora = (novaHora) => {
+    setHora(novaHora);
+    if (dataValida) {
+      aoAlterar(`${dataSelecionada}T${novaHora}:${minuto}`);
+    }
+  };
+
+  const selecionarMinuto = (novoMinuto) => {
+    setMinuto(novoMinuto);
+    if (dataValida) {
+      aoAlterar(`${dataSelecionada}T${hora}:${novoMinuto}`);
+    }
+  };
+
+  return (
+    <div ref={seletorRef}>
+      <button
+        id={id}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={aberto}
+        aria-controls={`${id}-painel`}
+        aria-label={`${placeholder}: ${dataValida ? rotulo : "selecionar"}`}
+        onClick={() => (aberto ? setAberto(false) : abrirSeletor())}
+        className="flex min-h-[46px] w-full cursor-pointer items-center justify-between gap-3 rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-2.5 text-left text-sm font-medium text-[#111111] outline-none transition-colors hover:border-sky-300 focus:border-sky-600 focus:ring-2 focus:ring-sky-100"
+      >
+        <span className={dataValida ? "truncate" : "truncate text-[#8b8b8b]"}>
+          {rotulo}
+        </span>
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-sky-50 text-sky-600">
+          <Calendar size={16} aria-hidden="true" />
+        </span>
+      </button>
+
+      {aberto &&
+        posicao &&
+        createPortal(
+          <div
+            ref={painelRef}
+            id={`${id}-painel`}
+            role="dialog"
+            aria-label={`Selecionar ${placeholder.toLowerCase()}`}
+            style={{
+              position: "fixed",
+              left: posicao.left,
+              top: posicao.top,
+              width: posicao.width,
+              maxHeight: posicao.maxHeight,
+              zIndex: 120,
+            }}
+            className="grid gap-4 overflow-y-auto rounded-[14px] border border-gray-200 bg-white p-4 shadow-2xl sm:grid-cols-[minmax(0,1fr)_142px]"
+          >
+            <section aria-label="Calendário">
+              <div className="mb-3 flex items-center justify-between">
+                <button
+                  type="button"
+                  aria-label="Mês anterior"
+                  onClick={() =>
+                    setMesExibido(
+                      new Date(
+                        mesExibido.getFullYear(),
+                        mesExibido.getMonth() - 1,
+                        1
+                      )
+                    )
+                  }
+                  className="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-gray-600 transition-colors hover:bg-sky-50 hover:text-sky-700"
+                >
+                  <ChevronLeft size={17} aria-hidden="true" />
+                </button>
+                <p className="text-sm font-bold capitalize text-[#111111]">
+                  {mesExibido.toLocaleDateString("pt-BR", {
+                    month: "long",
+                    year: "numeric",
+                  })}
+                </p>
+                <button
+                  type="button"
+                  aria-label="Próximo mês"
+                  onClick={() =>
+                    setMesExibido(
+                      new Date(
+                        mesExibido.getFullYear(),
+                        mesExibido.getMonth() + 1,
+                        1
+                      )
+                    )
+                  }
+                  className="grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-gray-600 transition-colors hover:bg-sky-50 hover:text-sky-700"
+                >
+                  <ChevronRight size={17} aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-7 text-center text-[11px] font-bold text-gray-500">
+                {["D", "S", "T", "Q", "Q", "S", "S"].map((dia, indice) => (
+                  <span key={`${dia}-${indice}`} className="py-1.5">
+                    {dia}
+                  </span>
+                ))}
+              </div>
+              <div className="grid grid-cols-7 gap-y-1">
+                {diasCalendario.map((dia) => {
+                  const dataDia = formatarDataLocal(dia);
+                  const selecionado = dataDia === dataSelecionada;
+                  const noMesAtual =
+                    dia.getMonth() === mesExibido.getMonth();
+                  const hoje = dataDia === formatarDataLocal(diaAtual);
+                  return (
+                    <button
+                      key={dataDia}
+                      type="button"
+                      aria-label={dia.toLocaleDateString("pt-BR", {
+                        dateStyle: "full",
+                      })}
+                      aria-pressed={selecionado}
+                      onClick={() => selecionarData(dia)}
+                      className={`mx-auto grid h-8 w-8 cursor-pointer place-items-center rounded-lg text-xs font-medium transition-colors ${
+                        selecionado
+                          ? "bg-sky-600 font-bold text-white"
+                          : noMesAtual
+                          ? "text-[#111111] hover:bg-sky-50 hover:text-sky-700"
+                          : "text-gray-400 hover:bg-gray-100"
+                      } ${hoje && !selecionado ? "ring-1 ring-sky-300" : ""}`}
+                    >
+                      {dia.getDate()}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="border-t border-gray-100 pt-3 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0">
+              <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-gray-600">
+                <Clock3 size={15} className="text-sky-600" aria-hidden="true" />
+                Horário
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div
+                  aria-label="Horas"
+                  className="h-52 overflow-y-auto rounded-lg border border-gray-200 bg-gray-50 p-1"
+                >
+                  {Array.from({ length: 24 }, (_, indice) =>
+                    String(indice).padStart(2, "0")
+                  ).map((opcaoHora) => (
+                    <button
+                      key={opcaoHora}
+                      ref={
+                        hora === opcaoHora ? horaSelecionadaRef : undefined
+                      }
+                      type="button"
+                      aria-pressed={hora === opcaoHora}
+                      onClick={() => selecionarHora(opcaoHora)}
+                      className={`mb-1 h-8 w-full cursor-pointer rounded-md text-xs transition-colors last:mb-0 ${
+                        hora === opcaoHora
+                          ? "bg-sky-600 font-bold text-white"
+                          : "text-[#111111] hover:bg-sky-50"
+                      }`}
+                    >
+                      {opcaoHora}
+                    </button>
+                  ))}
+                </div>
+                <div
+                  aria-label="Minutos"
+                  className="h-52 overflow-y-auto rounded-lg border border-gray-200 bg-gray-50 p-1"
+                >
+                  {Array.from({ length: 60 }, (_, indice) =>
+                    String(indice).padStart(2, "0")
+                  ).map((opcaoMinuto) => (
+                    <button
+                      key={opcaoMinuto}
+                      ref={
+                        minuto === opcaoMinuto
+                          ? minutoSelecionadoRef
+                          : undefined
+                      }
+                      type="button"
+                      aria-pressed={minuto === opcaoMinuto}
+                      onClick={() => selecionarMinuto(opcaoMinuto)}
+                      className={`mb-1 h-8 w-full cursor-pointer rounded-md text-xs transition-colors last:mb-0 ${
+                        minuto === opcaoMinuto
+                          ? "bg-sky-600 font-bold text-white"
+                          : "text-[#111111] hover:bg-sky-50"
+                      }`}
+                    >
+                      {opcaoMinuto}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="mt-2 text-center text-xs font-semibold text-gray-500">
+                Hora · minuto
+              </p>
+            </section>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
@@ -3040,15 +3384,14 @@ export default function Organizacao() {
                     Data de início
                   </label>
 
-                  <input
+                  <SeletorDataHora
                     id="data-inicio-rodizio"
-                    type="datetime-local"
-                    value={dataInicioRodizio}
-                    onChange={(e) => {
-                      setDataInicioRodizio(e.target.value);
+                    valor={dataInicioRodizio}
+                    placeholder="Selecionar data e hora"
+                    aoAlterar={(valor) => {
+                      setDataInicioRodizio(valor);
                       setErrorRodizios("");
                     }}
-                    className="w-full cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-3 text-sm font-medium text-[#111111] outline-none transition-colors [color-scheme:light] focus:border-sky-600 focus:ring-2 focus:ring-sky-100 disabled:cursor-not-allowed disabled:opacity-60"
                   />
                 </div>
 
@@ -3060,15 +3403,14 @@ export default function Organizacao() {
                     Data de término
                   </label>
 
-                  <input
+                  <SeletorDataHora
                     id="data-fim-rodizio"
-                    type="datetime-local"
-                    value={dataFimRodizio}
-                    onChange={(e) => {
-                      setDataFimRodizio(e.target.value);
+                    valor={dataFimRodizio}
+                    placeholder="Selecionar data e hora"
+                    aoAlterar={(valor) => {
+                      setDataFimRodizio(valor);
                       setErrorRodizios("");
                     }}
-                    className="w-full cursor-pointer rounded-[9px] border-[1.5px] border-gray-300 bg-white px-3.5 py-3 text-sm font-medium text-[#111111] outline-none transition-colors [color-scheme:light] focus:border-sky-600 focus:ring-2 focus:ring-sky-100 disabled:cursor-not-allowed disabled:opacity-60"
                   />
                 </div>
               </div>
