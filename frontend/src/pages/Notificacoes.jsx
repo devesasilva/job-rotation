@@ -91,7 +91,6 @@ export default function Notificacoes() {
   return (
     <div className="min-h-screen bg-white font-['DM_Sans',Arial,sans-serif] text-[#111111] text-base leading-[1.5]">
       <AppHeader
-        showUserSection={false}
         showNotifications={true}
       />
 
