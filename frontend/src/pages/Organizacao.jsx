@@ -32,6 +32,8 @@ function SeletorEditavel({
   desabilitado,
   aoSelecionar,
   aoAdicionar,
+  className = "relative min-w-[190px]",
+  compacto = false,
 }) {
   const [editando, setEditando] = useState(false);
   const [aberto, setAberto] = useState(false);
@@ -146,7 +148,7 @@ function SeletorEditavel({
   return (
     <div
       ref={campoRef}
-      className="relative min-w-[190px]"
+      className={className}
       onBlur={(evento) => {
         if (!evento.currentTarget.contains(evento.relatedTarget)) {
           encerrarEdicao();
@@ -176,7 +178,7 @@ function SeletorEditavel({
                 setAberto(false);
               }
             }}
-            className="w-full rounded-[9px] bg-transparent py-2 pl-3 pr-11 text-sm font-medium outline-none disabled:cursor-not-allowed disabled:opacity-60"
+            className={`w-full rounded-[9px] bg-transparent py-2 pl-3 pr-11 ${compacto ? "text-xs" : "text-sm"} font-medium outline-none disabled:cursor-not-allowed disabled:opacity-60`}
           />
           {aoAdicionar && (
             <button
@@ -204,7 +206,7 @@ function SeletorEditavel({
             setEditando(true);
             setAberto(true);
           }}
-          className="group flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] border border-transparent px-2 text-left text-sm font-semibold text-[#111111] transition-colors hover:bg-gray-50 focus:border-sky-600 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+          className={`group flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] border border-transparent px-2 text-left ${compacto ? "text-xs" : "text-sm"} font-semibold text-[#111111] transition-colors hover:bg-gray-50 focus:border-sky-600 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60`}
         >
           <span className="flex min-w-0 items-center gap-2">
             {selecionada && (selecionada.usuario || selecionada.avatarUrl) ? (
@@ -247,7 +249,7 @@ function SeletorEditavel({
                   aria-selected={opcao._id === valor}
                   onMouseDown={(evento) => evento.preventDefault()}
                   onClick={() => selecionar(opcao)}
-                  className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-2 text-left text-sm font-medium text-[#111111] transition-colors hover:bg-sky-50"
+                  className={`flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-2 text-left ${compacto ? "text-xs" : "text-sm"} font-medium text-[#111111] transition-colors hover:bg-sky-50`}
                 >
                   {opcao.usuario ? (
                     <AvatarMembro membro={opcao} tamanho="h-7 w-7" />
@@ -2630,7 +2632,7 @@ export default function Organizacao() {
                               )}
                             </div>
 
-                            <div className="overflow-x-auto">
+                            <div className="hidden overflow-x-auto sm:block">
                               <table className="w-full min-w-[460px] border-collapse">
                                 <thead>
                                   <tr className="border-b border-[#deded9] bg-white text-left text-xs font-bold uppercase tracking-[0.08em] text-[#555555]">
@@ -2766,6 +2768,88 @@ export default function Organizacao() {
                               </table>
                             </div>
 
+                            <div className="space-y-3 p-3 sm:hidden">
+                              {rodizio.atribuicoes?.length ? (
+                                rodizio.atribuicoes.map((atribuicao) => (
+                                  <article
+                                    key={`mobile-${atribuicao._id}`}
+                                    className="flex items-center gap-1 rounded-[12px] border border-gray-200 bg-white p-2"
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      {usuarioPodeGerenciarRodizios ? (
+                                        <SeletorEditavel
+                                          id={`funcao-mobile-${rodizio._id}-${atribuicao._id}`}
+                                          className="relative min-w-0"
+                                          compacto
+                                          valor={atribuicao.funcao?._id || atribuicao.funcao || ""}
+                                          opcoes={funcoes}
+                                          obterTexto={(funcao) => funcao.nome}
+                                          placeholder="Selecione uma função"
+                                          ariaLabel="Função da linha"
+                                          desabilitado={alterandoAtribuicoes}
+                                          aoAdicionar={abrirModalAdicionarFuncao}
+                                          aoSelecionar={(valor) =>
+                                            atualizarCelulaAtribuicao(
+                                              atribuicao._id,
+                                              "funcaoId",
+                                              valor,
+                                              rodizio._id
+                                            )
+                                          }
+                                        />
+                                      ) : (
+                                        <p className="truncate px-2 text-xs font-semibold text-[#111111]">
+                                          {atribuicao.funcao?.nome || "—"}
+                                        </p>
+                                      )}
+                                    </div>
+
+                                    <div className="min-w-0 flex-1">
+                                      {usuarioPodeGerenciarRodizios ? (
+                                        <SeletorEditavel
+                                          id={`membro-mobile-${rodizio._id}-${atribuicao._id}`}
+                                          className="relative min-w-0"
+                                          compacto
+                                          valor={atribuicao.membro?._id || atribuicao.membro || ""}
+                                          opcoes={membros}
+                                          obterTexto={(membro) =>
+                                            membro.usuario?.nome ||
+                                            membro.nome ||
+                                            membro.usuario?.email ||
+                                            membro.email ||
+                                            "Usuário"
+                                          }
+                                          placeholder="Selecione um membro"
+                                          ariaLabel="Membro da linha"
+                                          desabilitado={alterandoAtribuicoes}
+                                          aoAdicionar={abrirModalAdicionar}
+                                          aoSelecionar={(valor) =>
+                                            atualizarCelulaAtribuicao(
+                                              atribuicao._id,
+                                              "membroId",
+                                              valor,
+                                              rodizio._id
+                                            )
+                                          }
+                                        />
+                                      ) : (
+                                        <span className="block truncate px-2 text-xs font-semibold text-[#111111]">
+                                          {atribuicao.membro?.usuario?.nome ||
+                                            atribuicao.membro?.nome ||
+                                            atribuicao.membro?.usuario?.email ||
+                                            "—"}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </article>
+                                ))
+                              ) : (
+                                <p className="px-2 py-3 text-sm font-medium text-[#555555]">
+                                  Nenhum membro ou função associado.
+                                </p>
+                              )}
+                            </div>
+
                             {usuarioPodeGerenciarRodizios && (
                               <div className="border-t border-[#deded9] bg-gray-50/60 px-5 py-3">
                                 <button
@@ -2774,10 +2858,12 @@ export default function Organizacao() {
                                     adicionarLinhaAtribuicao(rodizio._id)
                                   }
                                   disabled={alterandoAtribuicoes}
-                                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] bg-sky-100 px-3 py-1.5 text-xs font-bold text-sky-600 transition-colors hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-60"
+                                  className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[8px] bg-sky-100 px-3 py-1.5 text-xs font-bold text-sky-600 transition-colors hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
                                 >
                                   <Plus size={14} strokeWidth={2.4} aria-hidden="true" />
-                                  <span className="sr-only">Adicionar linha</span>
+                                  <span className="sr-only sm:not-sr-only">
+                                    Adicionar linha
+                                  </span>
                                 </button>
                               </div>
                             )}
@@ -3635,7 +3721,8 @@ export default function Organizacao() {
                 )}
 
                 {rodizioSelecionado.atribuicoes?.length ? (
-                  <div className="overflow-x-auto">
+                  <>
+                    <div className="hidden overflow-x-auto sm:block">
                     <table className="w-full min-w-[600px] border-collapse">
                       <thead>
                         <tr className="border-b border-[#deded9] text-left text-xs font-bold uppercase tracking-[0.08em] text-[#555555]">
@@ -3750,6 +3837,77 @@ export default function Organizacao() {
                       </tbody>
                     </table>
                   </div>
+                    <div className="space-y-3 p-3 sm:hidden">
+                      {rodizioSelecionado.atribuicoes.map((atribuicao) => (
+                        <article
+                          key={`mobile-${atribuicao._id}`}
+                          className="flex items-center gap-1 rounded-[12px] border border-gray-200 bg-white p-2"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <SeletorEditavel
+                              id={`detalhe-mobile-funcao-${atribuicao._id}`}
+                              className="relative min-w-0"
+                              compacto
+                              valor={atribuicao.funcao?._id || atribuicao.funcao || ""}
+                              opcoes={funcoes}
+                              obterTexto={(funcao) => funcao.nome}
+                              placeholder="Selecione uma função"
+                              ariaLabel="Função da linha"
+                              desabilitado={alterandoAtribuicoes}
+                              aoAdicionar={abrirModalAdicionarFuncao}
+                              aoSelecionar={(valor) =>
+                                atualizarCelulaAtribuicao(
+                                  atribuicao._id,
+                                  "funcaoId",
+                                  valor
+                                )
+                              }
+                            />
+                          </div>
+
+                          <div className="min-w-0 flex-1">
+                            <SeletorEditavel
+                              id={`detalhe-mobile-membro-${atribuicao._id}`}
+                              className="relative min-w-0"
+                              compacto
+                              valor={atribuicao.membro?._id || atribuicao.membro || ""}
+                              opcoes={membros}
+                              obterTexto={(membro) =>
+                                membro.usuario?.nome ||
+                                membro.nome ||
+                                membro.usuario?.email ||
+                                membro.email ||
+                                "Usuário"
+                              }
+                              placeholder="Selecione um membro"
+                              ariaLabel="Membro da linha"
+                              desabilitado={alterandoAtribuicoes}
+                              aoAdicionar={abrirModalAdicionar}
+                              aoSelecionar={(valor) =>
+                                atualizarCelulaAtribuicao(
+                                  atribuicao._id,
+                                  "membroId",
+                                  valor
+                                )
+                              }
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              removerLinhaAtribuicao(atribuicao._id)
+                            }
+                            disabled={alterandoAtribuicoes}
+                            aria-label="Remover linha de rodízio"
+                            title="Remover linha"
+                            className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-[9px] text-[#b9362d] transition-colors hover:bg-[#fff1ef] disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        </article>
+                      ))}
+                    </div>
+                  </>
                 ) : (
                   <p className="px-4 py-5 text-sm font-medium text-[#555555]">
                     Ainda não há linhas. Adicione uma para começar a montar o rodízio.
